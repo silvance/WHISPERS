@@ -30,6 +30,7 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 # -- Cleaning ------------------------------------------------------------------
@@ -371,6 +372,48 @@ def dominant_script(text: str) -> Optional[str]:
     return max(weights, key=lambda name: weights[name])
 
 
+# Written in Traditional print in Hong Kong although the character set used
+# to tell the two kinds apart has it as Simplified only.
+_EITHER_PRINT = frozenset("着")
+
+
+@lru_cache(maxsize=None)
+def _han_print(ch: str) -> int:
+    """1 for a character only Simplified print has, -1 only Traditional, else 0.
+
+    The two national character sets say which: 们 is in the mainland's and
+    not in Taiwan's, 們 the other way round, and 人 is in both. A character
+    that is the Simplified form of one word and an old character in its own
+    right (后, 里, 面) is in both, so it counts for neither.
+    """
+    if ch in _EITHER_PRINT:
+        return 0
+    found = []
+    for name in ("gb2312", "big5"):
+        try:
+            ch.encode(name)
+        except UnicodeEncodeError:
+            found.append(False)
+        except LookupError:  # a copy built without the character sets
+            return 0
+        else:
+            found.append(True)
+    return int(found[0]) - int(found[1])
+
+
+def han_variant(text: str) -> Optional[str]:
+    """The kind of Chinese ``text`` is printed in, as the code of its pack.
+
+    "zh" for Simplified characters, "zt" for Traditional, and None where the
+    text shows neither (most short lines use only characters the two share)
+    or as much of one as of the other.
+    """
+    score = sum(_han_print(ch) for ch in text if "㐀" <= ch <= "鿿")
+    if score == 0:
+        return None
+    return "zh" if score > 0 else "zt"
+
+
 # -- Paragraphs ----------------------------------------------------------------
 
 _TERMINAL = tuple(".!?:;。！？：；…؟»\"')]”’")
@@ -685,6 +728,7 @@ def choose_language(
     installed: Set[str],
     detect: Optional[Detector] = None,
     present: Optional[Set[str]] = None,
+    chinese: Optional[str] = None,
 ) -> Tuple[Optional[str], str]:
     """The language to translate ``text`` from, or None to leave it as it is.
 
@@ -697,6 +741,13 @@ def choose_language(
     script for Arabic, Farsi, Urdu, Pashto), the language chosen under From
     wins, then the detector. Text in a script this copy has no language for
     is named by its script.
+
+    Simplified and Traditional Chinese are told apart by the characters
+    themselves (see :func:`han_variant`), never by the detector: it took 116
+    of the 436 lines of a made-up Simplified chat for Traditional. A line
+    whose characters the two share goes with ``chinese``, the kind the
+    document as a whole is printed in, and with Simplified where that is not
+    known either.
 
     Latin-script text is taken for a foreign language when it is long and
     plainly not English. A short line is judged against ``present``, the
@@ -726,7 +777,11 @@ def choose_language(
     if forced is not None and forced in candidates and forced in installed:
         return forced, ""
     available = [code for code in candidates if code in installed]
-    if len(available) > 1 and detect is not None:
+    if script == "han":
+        kind = han_variant(text) or chinese
+        if kind in available:
+            return kind, ""
+    elif len(available) > 1 and detect is not None:
         # Weighed against one another only: asked an open question, a
         # detector takes Traditional Chinese for Korean.
         guessed = next(

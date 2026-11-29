@@ -571,10 +571,10 @@ an unreviewed machine translation for triage, not a certified translation.
 extracted text is saved as `<name>.ocr.txt`, and its translation as
 `<name>.en.txt` and `<name>.en.docx`. For a single file, **Extract from
 image/PDF…** drops the text into the paste box so you can fix OCR errors before
-translating. Under Auto-detect, each scanned page's script is detected before it
-is read (Tesseract OSD). Lines that English OCR could not read on a mostly
-English page are tried in this copy's other scripts. A chosen **From** language
-is read alongside English.
+translating. Under Auto-detect, each scanned page is read in English first, and
+the lines English OCR could not read are tried in this copy's other scripts.
+Pale coloured backgrounds (a chat's green bubbles) are made white before a page
+is read. A chosen **From** language is read alongside English.
 
 **Export & drag-and-drop.** Transcripts and translations can be copied to the
 clipboard or saved as Word (`.docx`); when `tkinterdnd2` is present you can also

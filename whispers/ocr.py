@@ -75,8 +75,9 @@ _TESSERACT_LANG = {
 }
 
 # Tesseract's script detection (OSD) names -> the language data that reads
-# that script. Used when the language is left to be detected: a scanned page
-# has no text to detect a language from until it has been read.
+# that script. It names one script for a page, and is wrong too often on a
+# page that mixes two to be relied on (see _reading_lang): it is asked only
+# about a page English finds no words on.
 _OSD_SCRIPTS = {
     "Han": "chi_sim",
     "HanS": "chi_sim",
@@ -242,6 +243,13 @@ _UNREAD_CONFIDENCE = 50
 # Another language's data has to read those lines at least this well to be
 # taken for their language.
 _READ_CONFIDENCE = 60
+# How many of the unread lines are put to the other languages (the ones read
+# worst, which are the likeliest to be in another script), and how many of
+# them a language has to read well: one line read well can be an accident.
+_UNREAD_SAMPLE = 8
+_READ_LINES = 2
+# A box smaller than this (pixels) is a speck or a rule, not a line of text.
+_MIN_LINE = (40, 12)
 
 
 def _lines(data: dict) -> List[Tuple[float, Tuple[int, int, int, int]]]:
@@ -276,14 +284,6 @@ def _lines(data: dict) -> List[Tuple[float, Tuple[int, int, int, int]]]:
     return out
 
 
-def _mean_confidence(pytesseract, image, lang: str) -> float:
-    data = pytesseract.image_to_data(
-        image, lang=lang, output_type=pytesseract.Output.DICT
-    )
-    confidences = [c for c, _ in _lines(data)]
-    return sum(confidences) / len(confidences) if confidences else 0.0
-
-
 # Language data for scripts other than Latin: the only ones worth trying on
 # lines English could not read (a poor scan of English is not read better
 # as French).
@@ -292,15 +292,68 @@ _OTHER_SCRIPTS = (set(_OSD_SCRIPTS.values()) - {"eng"}) | {
 }
 
 
-def _second_script(pytesseract, image, lang: str, found: List[str]) -> Optional[str]:
-    """The language of lines ``lang`` could not read on a page that mixes scripts.
+def _stacked(image, boxes: List[Tuple[int, int, int, int]]):
+    """The lines at ``boxes`` cut out of ``image`` and set one under another.
 
-    Script detection names the script most of a page is in, so English
-    commentary around two lines of Chinese is read as all English and the
-    Chinese comes out as nonsense. Those lines are the ones read with low
-    confidence: the languages in ``found`` (earlier pages of the document)
-    are tried on just them first, then this copy's other non-Latin
-    languages, and the one that reads them well is returned.
+    The lines a page's language could not read are scattered among the ones
+    it could. Cut out and stacked, they can be put to another language on
+    their own: read together with what lies between them, a few lines of
+    Chinese among poorly scanned English come out as a low average, and the
+    Chinese is not found. Anything that is not a Pillow image is cut once,
+    around all of them.
+    """
+    margin, gap = 12, 30
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None  # type: ignore[assignment]
+    if Image is None or not isinstance(image, Image.Image):
+        return image.crop(
+            (
+                max(0, min(b[0] for b in boxes) - margin),
+                max(0, min(b[1] for b in boxes) - margin),
+                max(b[2] for b in boxes) + margin,
+                max(b[3] for b in boxes) + margin,
+            )
+        )
+    cuts = [
+        image.crop(
+            (
+                max(0, left - margin),
+                max(0, top - margin),
+                min(image.width, right + margin),
+                min(image.height, bottom + margin),
+            )
+        )
+        for left, top, right, bottom in boxes
+    ]
+    white = 255 if image.mode in ("L", "P") else "white"
+    strip = Image.new(
+        image.mode,
+        (
+            max(cut.width for cut in cuts) + 2 * gap,
+            sum(cut.height for cut in cuts) + gap * (len(cuts) + 1),
+        ),
+        white,
+    )
+    top = gap
+    for cut in cuts:
+        strip.paste(cut, (gap, top))
+        top += cut.height + gap
+    return strip
+
+
+def _second_script(
+    pytesseract, image, lang: str, data: dict, found: List[str]
+) -> Optional[str]:
+    """The language of the lines ``lang`` could not read on a page.
+
+    ``data`` is the page as ``lang`` read it. The lines it read with low
+    confidence are the ones likely to be in another script: the worst of
+    them are cut out (see :func:`_stacked`) and put to this copy's other
+    non-Latin languages, the ones in ``found`` (earlier pages of the
+    document) first. A language is taken when it reads enough of those lines
+    well, and where several do, the one that reads most of them.
     """
     using = set(lang.split("+"))
     candidates = sorted((installed_ocr_languages() & _OTHER_SCRIPTS) - using)
@@ -313,63 +366,146 @@ def _second_script(pytesseract, image, lang: str, found: List[str]) -> Optional[
         candidates = [name for name in candidates if name not in group or name in keep]
     if not candidates:
         return None
-    data = pytesseract.image_to_data(
-        image, lang=lang, output_type=pytesseract.Output.DICT
-    )
-    unread = [
-        box for confidence, box in _lines(data) if confidence < _UNREAD_CONFIDENCE
-    ]
+    unread = sorted(
+        (
+            (confidence, box)
+            for confidence, box in _lines(data)
+            if confidence < _UNREAD_CONFIDENCE
+            and box[2] - box[0] >= _MIN_LINE[0]
+            and box[3] - box[1] >= _MIN_LINE[1]
+        ),
+        key=lambda line: line[0],
+    )[:_UNREAD_SAMPLE]
     if not unread:
         return None
-    margin = 10
-    crop = image.crop(
-        (
-            max(0, min(b[0] for b in unread) - margin),
-            max(0, min(b[1] for b in unread) - margin),
-            max(b[2] for b in unread) + margin,
-            max(b[3] for b in unread) + margin,
+    strip = _stacked(image, [box for _, box in unread])
+    need = min(_READ_LINES, len(unread))
+
+    def read(candidate: str) -> Tuple[int, float]:
+        """How many of the lines ``candidate`` reads well, and how well."""
+        seen = pytesseract.image_to_data(
+            strip, lang=candidate, output_type=pytesseract.Output.DICT
         )
-    )
+        well = [c for c, _ in _lines(seen) if c > _READ_CONFIDENCE]
+        return len(well), sum(well)
+
     for candidate in found:
-        if candidate in candidates:
-            if _mean_confidence(pytesseract, crop, candidate) > _READ_CONFIDENCE:
-                return candidate
-    best, best_confidence = None, float(_READ_CONFIDENCE)
+        if candidate in candidates and read(candidate)[0] >= need:
+            return candidate
+    best, best_score = None, (need - 1, 0.0)
     for candidate in candidates:
         if candidate in found:
             continue
-        confidence = _mean_confidence(pytesseract, crop, candidate)
-        if confidence > best_confidence:
-            best, best_confidence = candidate, confidence
+        score = read(candidate)
+        if score[0] >= need and score > best_score:
+            best, best_score = candidate, score
     if best is not None:
         found.append(best)
     return best
 
 
-def _reading_lang(pytesseract, image, lang: Optional[str], found: List[str]) -> str:
+def _reading_lang(
+    pytesseract, image, lang: Optional[str], found: List[str]
+) -> Tuple[str, Optional[dict]]:
     """The Tesseract language string to read ``image`` with.
 
-    ``lang`` None means the language was not chosen: the script is detected
-    first, so a scan in Chinese or Arabic is not read as English, and lines
-    in a second script are looked into (see :func:`_second_script`, which
-    keeps what it finds in ``found`` for the next page).
+    ``lang`` None means the language was not chosen. The page is read in
+    English first, which every export and report has some of, and the lines
+    English could not read are put to the other scripts (see
+    :func:`_second_script`, which keeps what it finds in ``found`` for the
+    next page). Tesseract's own script detection is not used for this: it
+    names one script for a page, and took made-up chat pages in Chinese and
+    English for Cyrillic, Fraktur and Japanese. It is asked only about a
+    page English finds no words on at all.
+
+    Also returns the page as already read with that string, where reading
+    it was part of finding out, so that it is not read a second time.
     """
     if lang is not None:
-        return _with_english(lang)
-    chosen = _with_english(_detected_lang(image))
-    other = _second_script(pytesseract, image, chosen, found)
-    return f"{other}+{chosen}" if other is not None else chosen
+        return _with_english(lang), None
+    installed = installed_ocr_languages()
+    first = "eng" if not installed or "eng" in installed else _detected_lang(image)
+    data = pytesseract.image_to_data(
+        image, lang=first, output_type=pytesseract.Output.DICT
+    )
+    if first == "eng" and not _lines(data):
+        first = _with_english(_detected_lang(image))
+        if first == "eng":
+            return first, data
+        return first, None
+    other = _second_script(pytesseract, image, first, data, found)
+    if other is None:
+        return first, data
+    return f"{other}+{first}", None
+
+
+# The ground under the print is worked out on a copy of the page this many
+# times smaller, where it takes a fraction of a second.
+_GROUND_REDUCE = 4
+# On that copy: print narrower than this many pixels is taken out to leave
+# the ground, and the ground at a point is the commonest grey in a window
+# this wide.
+_GROUND_PRINT = 11
+_GROUND_WINDOW = 9
+# A ground at least this light (0-255) is lifted to white. A darker one is
+# left as it is: white print on a blue bubble is read as it stands, and
+# lifting its ground would wipe it out.
+_LIGHT_GROUND = 160
+
+
+def _on_white(grey):
+    """``grey`` (a Pillow image in greys) with its light grounds made white.
+
+    Tesseract divides a page into print and paper at one level of grey. On
+    a white page with pale green chat bubbles and not much print, that level
+    falls between the white and the green: each bubble goes solid black and
+    its text with it. On made-up WeChat pages that lost every message in a
+    green bubble, which is the phone owner's side of the conversation.
+
+    Each point is divided by the ground under it (the page with its print
+    taken out), so a bubble at three-quarters white becomes white and print
+    on it keeps its darkness in proportion. White paper is divided by white
+    and does not change.
+    """
+    try:
+        import numpy as np
+        from PIL import Image, ImageFilter
+    except ImportError:
+        return grey
+    width, height = grey.size
+    if min(width, height) < _GROUND_REDUCE * _GROUND_PRINT:
+        return grey
+    small = grey.resize(
+        (width // _GROUND_REDUCE, height // _GROUND_REDUCE), Image.Resampling.BOX
+    )
+    without_print = small.filter(ImageFilter.MaxFilter(_GROUND_PRINT)).filter(
+        ImageFilter.MinFilter(_GROUND_PRINT)
+    )
+    ground = np.asarray(small.filter(ImageFilter.MedianFilter(_GROUND_WINDOW)))
+    paper = np.where(
+        ground >= _LIGHT_GROUND,
+        np.maximum(np.asarray(without_print), _LIGHT_GROUND),
+        255,
+    ).astype(np.uint8)
+    if int(paper.min()) == 255:
+        return grey
+    full = Image.fromarray(paper).resize((width, height), Image.Resampling.BILINEAR)
+    lifted = (
+        np.asarray(grey, dtype=np.uint16) * 255 // np.asarray(full, dtype=np.uint16)
+    )
+    return Image.fromarray(np.minimum(lifted, 255).astype(np.uint8))
 
 
 def _for_reading(image):
-    """``image`` in greys with its contrast stretched: what is given to Tesseract.
+    """``image`` in greys, its light grounds white and its contrast stretched.
 
-    Given the colours, Tesseract loses text on a coloured ground: of a chat
-    screenshot it read the white bubbles and none of the green ones, and all
-    of them from a grey copy. The stretch is the plain one, darkest to black
-    and lightest to white: clipping the ends of the range (a cutoff) takes
-    the print itself for an outlier on a clean page, and nothing is read.
-    Anything that is not a Pillow image is read as it is.
+    This is what is given to Tesseract. Given the colours, it loses text on
+    a coloured ground: of a chat screenshot it read the white bubbles and
+    none of the green ones. Greys alone are not enough where the page is
+    mostly white (see :func:`_on_white`). The stretch is the plain one,
+    darkest to black and lightest to white: clipping the ends of the range
+    (a cutoff) takes the print itself for an outlier on a clean page, and
+    nothing is read. Anything that is not a Pillow image is read as it is.
     """
     try:
         from PIL import Image, ImageOps
@@ -377,7 +513,7 @@ def _for_reading(image):
         return image
     if not isinstance(image, Image.Image):
         return image
-    return ImageOps.autocontrast(ImageOps.grayscale(image))
+    return ImageOps.autocontrast(_on_white(ImageOps.grayscale(image)))
 
 
 def _ocr_image(image, lang: Optional[str], found: Optional[List[str]] = None) -> str:
@@ -385,7 +521,7 @@ def _ocr_image(image, lang: Optional[str], found: Optional[List[str]] = None) ->
     pytesseract = _configure_pytesseract()
     _ensure_tessdata_prefix()
     image = _for_reading(image)
-    chosen = _reading_lang(pytesseract, image, lang, [] if found is None else found)
+    chosen, _ = _reading_lang(pytesseract, image, lang, [] if found is None else found)
     return pytesseract.image_to_string(image, lang=chosen).strip()
 
 
@@ -413,10 +549,13 @@ def ocr_paragraphs(
     pytesseract = _configure_pytesseract()
     _ensure_tessdata_prefix()
     image = _for_reading(image)
-    chosen = _reading_lang(pytesseract, image, lang, [] if found is None else found)
-    data = pytesseract.image_to_data(
-        image, lang=chosen, output_type=pytesseract.Output.DICT
+    chosen, data = _reading_lang(
+        pytesseract, image, lang, [] if found is None else found
     )
+    if data is None:
+        data = pytesseract.image_to_data(
+            image, lang=chosen, output_type=pytesseract.Output.DICT
+        )
     paragraphs: dict = {}
     for i, word in enumerate(data["text"]):
         word = clean(str(word)).strip()

@@ -23,6 +23,7 @@ from .documents import (
     Section,
     choose_language,
     foreign_runs,
+    han_variant,
     latin_languages,
 )
 from .transcription import CancelCallback, CancelledError, ProgressCallback
@@ -407,9 +408,11 @@ def translate_document(
     automatic detection. Progress reports how many paragraphs are done and,
     once there is a rate to go on, roughly how long is left.
 
-    Two things are judged on the document as a whole. Short lines in Latin
+    Three things are judged on the document as a whole. Short lines in Latin
     letters are read against the languages the rest of it shows (see
-    :func:`whispers.documents.latin_languages`). And a paragraph left as
+    :func:`whispers.documents.latin_languages`). A line of Chinese that does
+    not itself show whether it is Simplified or Traditional goes with the
+    rest of the document. And a paragraph left as
     English is still searched for a name or phrase in another script: that
     run is translated where it stands, in square brackets, and the rest of
     the paragraph is not touched.
@@ -440,6 +443,7 @@ def translate_document(
         if label in TRANSLATED_FIELDS
     ]
     present = latin_languages(texts, forced=forced, detect=detecting)
+    chinese = han_variant("".join(texts))
 
     def language(text: str) -> Tuple[Optional[str], str]:
         return choose_language(
@@ -448,6 +452,7 @@ def translate_document(
             installed=installed,
             detect=detecting,
             present=present,
+            chinese=chinese,
         )
 
     # What is to be translated: (piece, the spans of it to translate, each

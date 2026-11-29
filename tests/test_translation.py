@@ -283,29 +283,21 @@ def test_the_detector_can_weigh_a_few_languages_against_one_another():
         "en",
         "es",
     }
-    # Traditional Chinese has a pack of its own. Asked an open question the
-    # detector takes it for Korean, so the two are weighed against each other.
-    chinese = ["zh", "zt"]
-    traditional = "會議定於下週三舉行，請各部門負責人準時出席。"
-    simplified = "会议定于下周三举行，请各部门负责人准时出席。"
-    assert detect_language_scores(traditional, chinese)[0][0] == "zt"
-    assert detect_language_scores(simplified, chinese)[0][0] == "zh"
 
 
-@pytest.mark.skipif(not _HAS_LANGDETECT, reason="langdetect not installed")
-def test_traditional_chinese_goes_to_its_own_pack_when_this_copy_has_one():
-    from whispers.documents import choose_language
-    from whispers.translation import detect_language_scores
-
-    traditional = "會議定於下週三舉行，請各部門負責人準時出席。"
-    simplified = "会议定于下周三举行，请各部门负责人准时出席。"
-
-    def choose(text, installed):
-        return choose_language(
-            text, forced=None, installed=installed, detect=detect_language_scores
+def test_a_line_of_chinese_that_does_not_show_its_kind_goes_with_the_document():
+    def kinds(*paragraphs):
+        document = _translate(
+            [Section(paragraphs=list(paragraphs))], installed={"zh", "zt"}
         )
+        return [piece.language for piece in document.pieces()]
 
-    assert choose(traditional, {"zh", "zt"}) == ("zt", "")
-    assert choose(simplified, {"zh", "zt"}) == ("zh", "")
-    # Without the Traditional pack, all Chinese goes to the one there is.
-    assert choose(traditional, {"zh"}) == ("zh", "")
+    neutral = "我在家，你呢？"
+    assert kinds("會議定於下週三舉行，請準時出席。", neutral) == ["zt", "zt"]
+    assert kinds("会议定于下周三举行，请准时出席。", neutral) == ["zh", "zh"]
+    # A chat between the two: each line that shows its kind keeps it.
+    assert kinds("會議定於下週三舉行。", "货已经到了。", "那個地方見。") == [
+        "zt",
+        "zh",
+        "zt",
+    ]

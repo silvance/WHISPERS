@@ -901,7 +901,8 @@ English.
   characters (Taiwan, Hong Kong). Left on automatic, a Chinese scan is read
   as Simplified, which reads Traditional print too, with a few more
   mistakes. Typed text needs no choosing: each passage goes to the pack for
-  its own characters, where this copy has both.
+  its own characters, where this copy has both, and a short line that could
+  be either goes with the rest of the document.
 - **English (OCR only, no translation)** pulls the text out of an English scan
   or image without translating anything.
 
@@ -1034,11 +1035,22 @@ A picture that matters is worth opening in the original.
 
 ### Scanned pages
 
-On **Auto-detect language**, each scanned page's script is recognised before
-it is read. On a page that is mostly English, lines that English reading could
-not make out are tried in the other scripts this copy can read. If a scanned
-page still comes out as nonsense, choose its language under **From** and
-extract it again.
+On **Auto-detect language**, each scanned page is read in English first, and
+the lines English reading could not make out are tried in the other scripts
+this copy can read. Text on a pale coloured background, such as the green
+bubbles of a WeChat conversation, is read like text on white.
+
+A scan needs enough detail to be read at all:
+
+- Pages saved as pictures at about 150 dots per inch or more read well.
+- At screen resolution (about 96), about a quarter of the Chinese characters
+  on a made-up test page were lost, and nearly half from a heavily
+  compressed copy of it.
+- At 72 and below, small Chinese print is not found at all. Export the
+  report again at a higher quality, or as a PDF with real text, if you can.
+
+If a scanned page still comes out as nonsense, choose its language under
+**From** and extract it again.
 
 ### How long it takes
 

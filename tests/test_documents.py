@@ -362,3 +362,55 @@ def test_one_word_names_and_labels_are_not_put_to_the_detector():
         assert choose_language(
             text, forced=None, installed=INSTALLED, detect=_never, present={"es"}
         ) == (None, "")
+
+
+# -- Simplified or Traditional ---------------------------------------------------
+
+SIMPLIFIED_CHAT = [
+    "收到，我今晚把钱转给你，你查一下账户。",
+    "货已经到了，一共三箱。",
+    "不要用这个号码打电话，换一张新的卡。",
+    "[图片]",
+    "他说签证的事情已经办好了。",
+]
+NEUTRAL = "我在家，你呢？"
+
+
+def test_the_characters_say_whether_chinese_is_simplified_or_traditional():
+    from whispers.documents import han_variant
+
+    assert han_variant("会议定于下周三举行，请各部门负责人准时出席。") == "zh"
+    assert han_variant("會議定於下週三舉行，請各部門負責人準時出席。") == "zt"
+    for line in SIMPLIFIED_CHAT:
+        assert han_variant(line) == "zh", line
+    # Characters the two kinds of print share say nothing.
+    assert han_variant(NEUTRAL) is None
+    # Nor does a Simplified form that is also an old character in its own
+    # right: 后 is "after" in Simplified and "queen" in both.
+    assert han_variant("皇后在里面") is None
+    assert han_variant("OK, see you there.") is None
+
+
+def test_chinese_is_routed_by_its_characters_and_the_detector_is_not_asked():
+    both = {"zh", "zt"}
+
+    def choose(text, installed=both, **kwargs):
+        return choose_language(
+            text, forced=None, installed=installed, detect=_never, **kwargs
+        )
+
+    for line in SIMPLIFIED_CHAT:
+        assert choose(line) == ("zh", ""), line
+    assert choose("會議定於下週三舉行") == ("zt", "")
+    # A line that does not show its kind goes with the rest of the document,
+    # and with Simplified when that is not known either.
+    assert choose(NEUTRAL, chinese="zt") == ("zt", "")
+    assert choose(NEUTRAL) == ("zh", "")
+    # What a line shows itself outweighs the rest of the document.
+    assert choose("货已经到了", chinese="zt") == ("zh", "")
+    # Without the Traditional pack, all Chinese goes to the one there is.
+    assert choose("會議定於下週三舉行", installed={"zh"}) == ("zh", "")
+    # The language chosen under From still wins.
+    assert choose_language(
+        "會議定於下週三舉行", forced="zh", installed=both, detect=_never
+    ) == ("zh", "")
