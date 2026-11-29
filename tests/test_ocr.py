@@ -248,6 +248,7 @@ def test_a_page_with_no_second_script_is_not_read_twice(tesseract):
 def test_unread_lines_are_cut_out_and_stacked_for_another_language():
     """Read together with the English between them, a few lines of Chinese
     come out as a low average and are not found."""
+    pytest.importorskip("PIL")
     from PIL import Image
 
     page = Image.new("L", (400, 300), 255)
@@ -316,6 +317,8 @@ def test_a_clean_page_is_still_read_after_it_is_made_grey():
 
 
 def test_a_light_coloured_ground_is_made_white_and_a_dark_one_left_alone():
+    pytest.importorskip("PIL")
+    pytest.importorskip("numpy")
     from PIL import Image
 
     page = Image.new("L", (800, 600), 255)

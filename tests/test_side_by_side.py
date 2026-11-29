@@ -167,6 +167,7 @@ def test_passages_are_marked_where_a_turned_page_shows_them(report_pdf, tmp_path
 def test_a_landscape_page_stored_as_a_turned_portrait_one(tmp_path):
     """How report generators often store a landscape page: the content turned
     in the page's own coordinates, and the page turned back for showing."""
+    pytest.importorskip("pypdfium2")
     from whispers.side_by_side import _Pdf
 
     pdf = _Pdf()
