@@ -78,7 +78,9 @@ TKDND = importlib.util.find_spec("tkinterdnd2") is not None
 
 datas = []
 binaries = []
-hiddenimports = []
+# The character sets that tell Simplified from Traditional Chinese
+# (whispers.documents.han_variant) are looked up by name at run time.
+hiddenimports = ["encodings.gb2312", "encodings.big5", "_codecs_cn", "_codecs_tw"]
 
 # Native libraries / data files the always-present packages need at runtime.
 packages = [

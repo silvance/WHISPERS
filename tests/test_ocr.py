@@ -59,7 +59,10 @@ def test_ensure_tessdata_prefix_sets_unquoted_path(tmp_path, monkeypatch):
     tessdata = tmp_path / "tesseract" / "tessdata"
     tessdata.mkdir(parents=True)
     monkeypatch.setattr(ocr, "bundled_tessdata_dir", lambda: tessdata)
-    monkeypatch.delenv("TESSDATA_PREFIX", raising=False)
+    # Set first, so that what the call under test sets is undone afterwards
+    # and does not point later tests' Tesseract at this empty folder.
+    monkeypatch.setenv("TESSDATA_PREFIX", "set by the test")
+    monkeypatch.delenv("TESSDATA_PREFIX")
     ocr._ensure_tessdata_prefix()
     assert os.environ["TESSDATA_PREFIX"] == str(tessdata)
     assert '"' not in os.environ["TESSDATA_PREFIX"]
@@ -191,7 +194,181 @@ def test_a_page_english_reads_well_is_read_once_in_english(tesseract):
     assert [kind for kind, _, _ in fake.calls] == ["data", "string"]
 
 
-def test_a_page_mostly_in_another_script_is_read_in_it(tesseract):
-    fake = tesseract(_Tesseract(script="Arabic", chinese=False))
+def test_script_detection_is_not_asked_about_a_page_english_finds_words_on(tesseract):
+    """It names one script for a page, and took made-up chat pages in Chinese
+    and English for Cyrillic, Fraktur and Japanese."""
+
+    class NoOsd(_Tesseract):
+        def image_to_osd(self, image, output_type=None):
+            raise AssertionError("script detection was asked")
+
+    tesseract(NoOsd(script="Cyrillic"))
+    assert ocr._ocr_image(_Image(), None) == "text read with chi_sim+eng"
+
+
+def test_a_page_english_finds_no_words_on_is_read_in_the_script_detected(tesseract):
+    class Wordless(_Tesseract):
+        def image_to_data(self, image, lang, output_type=None):
+            self.calls.append(("data", image.name, lang))
+            return _data([])
+
+    fake = tesseract(Wordless(script="Arabic"))
     assert ocr._ocr_image(_Image(), None) == "text read with ara+eng"
     assert fake.calls[-1] == ("string", "page", "ara+eng")
+
+
+def test_one_line_read_well_among_several_is_not_taken_for_a_language(tesseract):
+    """A logo or a smudge can be read "well" in some script by accident."""
+
+    class Page(_Tesseract):
+        well = 1
+
+        def image_to_data(self, image, lang, output_type=None):
+            self.calls.append(("data", image.name, lang))
+            if image.name.endswith("crop"):
+                good = 92.0 if lang == "chi_sim" else 30.0
+                return _data([(good, "会议 定于")] * self.well + [(20.0, "x y")] * 2)
+            return _data([(95.0, "Meeting notes.")] + [(14.0, "SWEET PRS")] * 3)
+
+    tesseract(Page())
+    assert ocr._ocr_image(_Image(), None) == "text read with eng"
+    Page.well = 2
+    assert ocr._ocr_image(_Image(), None) == "text read with chi_sim+eng"
+
+
+def test_a_page_with_no_second_script_is_not_read_twice(tesseract):
+    fake = tesseract(_Tesseract(chinese=False))
+    used, paragraphs = ocr.ocr_paragraphs(_Image(), None)
+    assert used == "eng" and [text for text, _ in paragraphs] == [
+        "Meeting notes, part one."
+    ]
+    assert fake.calls == [("data", "page", "eng")]
+
+
+def test_unread_lines_are_cut_out_and_stacked_for_another_language():
+    """Read together with the English between them, a few lines of Chinese
+    come out as a low average and are not found."""
+    pytest.importorskip("PIL")
+    from PIL import Image
+
+    page = Image.new("L", (400, 300), 255)
+    page.paste(0, (50, 40, 250, 60))  # a line
+    page.paste(0, (50, 200, 350, 220))  # another, further down
+    strip = ocr._stacked(page, [(50, 40, 250, 60), (50, 200, 350, 220)])
+    # Both lines with their margins, one under the other, and white between.
+    assert strip.size == (300 + 2 * 12 + 2 * 30, 2 * (20 + 2 * 12) + 3 * 30)
+    assert strip.getpixel((30 + 12 + 5, 30 + 12 + 5)) == 0
+    assert strip.getpixel((30 + 12 + 5, 30 + 44 + 30 + 12 + 5)) == 0
+    assert strip.getpixel((30 + 12 + 5, 30 + 44 + 15)) == 255
+
+
+# -- Simplified or Traditional Chinese -----------------------------------------
+
+
+def test_traditional_chinese_has_its_own_language_data():
+    assert tesseract_lang("zt") == "chi_tra"
+
+
+BOTH = ("eng", "chi_sim", "chi_tra", "osd")
+
+
+def test_chinese_left_to_be_detected_is_read_with_simplified_data(tesseract):
+    """Each kind of Chinese data reads the other's print; nothing measured
+    tells the two apart reliably, so detection never picks Traditional."""
+    fake = tesseract(_Tesseract(), installed=BOTH)
+    assert ocr._ocr_image(_Image(), None) == "text read with chi_sim+eng"
+    assert not any("chi_tra" in lang for _, _, lang in fake.calls)
+    # Chosen under From, Traditional print is read with its own data.
+    assert ocr._ocr_image(_Image(), "chi_tra") == "text read with chi_tra+eng"
+
+
+def test_unread_lines_are_tried_in_one_language_for_each_script(tesseract):
+    fake = tesseract(
+        _Tesseract(), installed=("eng", "ara", "fas", "chi_sim", "chi_tra", "osd")
+    )
+    ocr._ocr_image(_Image(), None)
+    tried = [lang for _, name, lang in fake.calls if name == "page-crop"]
+    assert tried == ["ara", "chi_sim"]
+
+
+def test_lines_are_not_tried_in_another_language_of_the_same_script(tesseract):
+    """Arabic data read the page; Farsi data would read the same lines no better."""
+    fake = tesseract(_Tesseract(), installed=("eng", "ara", "fas", "chi_sim", "osd"))
+    page = fake.image_to_data(_Image(), "ara+eng")
+    fake.calls = []
+    assert ocr._second_script(fake, _Image(), "ara+eng", page, []) == "chi_sim"
+    assert [lang for _, _, lang in fake.calls] == ["chi_sim"]
+
+
+@pytest.mark.skipif(not ocr_available(), reason="Tesseract not installed")
+def test_a_clean_page_is_still_read_after_it_is_made_grey():
+    """Print is a sliver of a clean page's pixels: stretching the contrast
+    with the ends clipped took it for an outlier, and nothing was read."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    page = Image.new("RGB", (2400, 1600), "white")
+    font = ImageFont.load_default(size=48)
+    ImageDraw.Draw(page).text(
+        (200, 200), "Meeting notes for the section", "black", font
+    )
+    assert "Meeting notes" in ocr._ocr_image(page, "eng")
+    grey = ocr._for_reading(page)
+    assert grey.mode == "L" and grey.getextrema() == (0, 255)
+
+
+def test_a_light_coloured_ground_is_made_white_and_a_dark_one_left_alone():
+    pytest.importorskip("PIL")
+    pytest.importorskip("numpy")
+    from PIL import Image
+
+    page = Image.new("L", (800, 600), 255)
+    page.paste(195, (100, 100, 700, 220))  # a pale green bubble, in greys
+    page.paste(0, (150, 150, 600, 158))  # print on it
+    page.paste(110, (100, 350, 700, 470))  # a blue bubble
+    page.paste(255, (150, 400, 600, 408))  # white print on it
+    out = ocr._on_white(page)
+    assert out.getpixel((400, 120)) == 255  # the pale ground is white now
+    assert out.getpixel((400, 154)) == 0  # and its print as dark as it was
+    assert out.getpixel((400, 370)) == 110  # the dark ground is as it was
+    assert out.getpixel((400, 404)) == 255
+    # A page that is white already comes back untouched.
+    white = Image.new("L", (800, 600), 255)
+    white.paste(0, (150, 150, 600, 158))
+    assert ocr._on_white(white) is white
+
+
+@pytest.mark.skipif(not ocr_available(), reason="Tesseract not installed")
+def test_print_on_a_pale_green_bubble_is_read():
+    """Tesseract splits a page into print and paper at one grey: on a mostly
+    white page that fell between the white and the green, and every message
+    in a green bubble was lost."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    page = Image.new("RGB", (2400, 1600), "white")
+    draw = ImageDraw.Draw(page)
+    font = ImageFont.load_default(size=48)
+    draw.text((200, 150), "Extraction report, chat one", "black", font)
+    draw.rectangle((900, 400, 2200, 560), fill="#95EC69")
+    draw.text((950, 450), "Meet at the usual place at nine", "black", font)
+    draw.rectangle((200, 700, 1500, 860), fill="white", outline="grey")
+    draw.text((250, 750), "Bring the documents with you", "black", font)
+    text = ocr._ocr_image(page, "eng")
+    for line in ("Extraction report", "usual place at nine", "Bring the documents"):
+        assert line in text, line
+
+
+def test_paragraphs_read_with_little_confidence_can_be_left_out(tesseract):
+    class Photo(_Tesseract):
+        def image_to_data(self, image, lang, output_type=None):
+            good = _data([(92.0, "会议 定于")])
+            junk = _data([(20.0, "ae SS")])
+            for key in good:
+                good[key] += junk[key]
+            good["par_num"][-2:] = [2, 2]
+            return good
+
+    tesseract(Photo(script="Han", chinese=False))
+    _, everything = ocr.ocr_paragraphs(_Image(), "chi_sim")
+    _, confident = ocr.ocr_paragraphs(_Image(), "chi_sim", min_confidence=45.0)
+    assert [text for text, _ in everything] == ["会议定于", "ae SS"]
+    assert [text for text, _ in confident] == ["会议定于"]
