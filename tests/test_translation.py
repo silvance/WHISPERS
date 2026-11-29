@@ -180,6 +180,53 @@ def test_rendered_text_keeps_emails_apart_and_lists_what_was_left_out():
     assert "<ar: مرحبا>\n    Arabic" not in document.render_text()
 
 
+def test_exported_emails_are_listed_and_shown_without_their_headers():
+    from whispers.documents import parse_pages
+
+    pages = [
+        "Emails (2)\n#: 1\nFrom: 王伟 <w@163.com>\nTo: John <j@example.com>\n"
+        "Subject: 会议安排\nTimestamp: 3/12/2023 10:15 AM\nFolder: Inbox\nHeaders:\n"
+        "Received: by 2002:a05 with SMTP id k29csp771201pxb;\n"
+        "X-Mailer: Coremail\nBody:\n下周三上午九点开会。",
+        "#: 2\nFrom: John <j@example.com>\nTo: 王伟 <w@163.com>\n"
+        "Subject: Re: 会议安排\nTimestamp: 3/12/2023 11:02 AM\nBody:\nConfirmed.",
+    ]
+    document = _translate(parse_pages(pages))
+    assert document.not_shown == {
+        "#": 2,
+        "Folder": 1,
+        "Headers": 1,
+        "Received": 1,
+        "X-…": 1,
+    }
+    assert document.email_index() == [
+        (
+            1,
+            "3/12/2023 10:15 AM",
+            "王伟 <w@163.com>",
+            "John <j@example.com>",
+            "<zh: 会议安排>",
+            1,
+        ),
+        (
+            2,
+            "3/12/2023 11:02 AM",
+            "John <j@example.com>",
+            "王伟 <w@163.com>",
+            "<zh: Re: 会议安排>",
+            2,
+        ),
+    ]
+    out = document.render_text()
+    assert "6 other line(s) round the emails were left out" in out
+    assert (
+        "   1. 3/12/2023 10:15 AM | 王伟 <w@163.com> | <zh: 会议安排> (page 1)" in out
+    )
+    assert "──────── Email 2 of 2, page 2 ────────" in out
+    assert "<zh: 下周三上午九点开会。>" in out and "Confirmed." in out
+    assert "Received" not in out.split("The 2 emails:")[1]
+
+
 def test_a_name_in_another_script_is_translated_where_it_stands():
     document = _translate(
         [Section(paragraphs=["Transfer the money to 王建国 tomorrow please"])]

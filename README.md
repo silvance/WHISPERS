@@ -525,9 +525,12 @@ are joined back into paragraphs, and characters Word cannot store are removed.
 Running page headers, banners and page numbers are also left out, and listed at
 the end of the translation.
 
-Exported emails (Outlook, eDiscovery) come out one email at a time. The From,
-Sent and To lines are kept as written, and the Subject is translated with its
-original kept alongside.
+Exported emails (Outlook, eDiscovery, the emails of a forensic report) come out
+as a list of the emails, then one email at a time. Each is shown with its date,
+sender, recipients, subject (translated, original alongside), attachment names
+and what it says. Transport headers (Received, DKIM-Signature, X-...) and the
+fields a report prints round each message are counted and left out. Emails laid
+out as a table, one row each, are not taken apart this way.
 
 **Side-by-side PDFs for language triage.** A batch writes each PDF as a
 side-by-side copy (`<name>.en.pdf`) unless **Reading copy** is chosen. Each original

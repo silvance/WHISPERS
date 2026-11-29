@@ -137,7 +137,8 @@ def test_an_email_export_comes_out_as_emails_without_its_page_furniture(
         for p in docx.Document(str(saved)).paragraphs
         if p.style.name.startswith("Heading")
     ]
-    assert headings[1:4] == [
+    assert headings[1:5] == [
+        "The 3 emails",
         "Email 1 of 3: <ar: جدول الاجتماع>",
         "Email 2 of 3: <ar: تأجيل>",
         "Email 3 of 3: <ar: شكرا>",

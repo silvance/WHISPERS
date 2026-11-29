@@ -498,6 +498,13 @@ recording containing that person speaking for more than three seconds.
       original underneath, and a list of what was left out at the end.
 - [ ] Save as Word on that translation opens in Word without a repair prompt.
       Arabic paragraphs are right to left, and each email has its own heading.
+- [ ] Translate, emails with full headers: batch, as a **Reading copy**, a PDF
+      of emails that shows each message's transport headers (Received,
+      DKIM-Signature, X-...). The Word copy starts with a table listing the
+      emails. Each email shows its date, From, To, subject, attachment names
+      and body, with the page of the original, and none of the transport
+      headers. The note at the top says how many lines were left out. Batched
+      side by side instead, Result says the file looks like an email export.
 - [ ] Translate, side by side: batch a Cellebrite or AXIOM PDF report with
       chats in Chinese or Arabic, with **Write each PDF as** on Side by side.
       `<name>.en.pdf` opens with a first page giving the file's SHA-256, the

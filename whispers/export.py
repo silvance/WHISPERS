@@ -116,7 +116,7 @@ def translation_to_docx(
     translated paragraph is followed by its original, in grey italics. Arabic
     and Hebrew are laid out right to left.
     """
-    from docx.shared import RGBColor
+    from docx.shared import Inches, RGBColor
 
     grey = RGBColor(0x59, 0x59, 0x59)
     document = _document()
@@ -143,19 +143,44 @@ def translation_to_docx(
         run.font.color.rgb = grey
         _direction(paragraph, piece.original)
 
-    emails = sum(1 for section in translation.sections if section.is_email)
+    if translation.not_shown_note():
+        document.add_paragraph().add_run(translation.not_shown_note()).italic = True
+    emails = len(translation.emails())
+    if emails > 1:
+        # The emails at a glance, to pick out the ones worth reading.
+        document.add_heading(f"The {emails} emails", level=2)
+        table = document.add_table(rows=1, cols=6)
+        table.style = "Table Grid"
+        for cell, name in zip(
+            table.rows[0].cells, ("No.", "Date", "From", "To", "Subject", "Page")
+        ):
+            cell.text = name
+            cell.paragraphs[0].runs[0].bold = True
+        for number, when, sender, to, subject, page in translation.email_index():
+            cells = table.add_row().cells
+            for cell, value in zip(
+                cells, (str(number), when, sender, to, subject, str(page or ""))
+            ):
+                cell.text = clean(value)
+                _direction(cell.paragraphs[0], value)
+        # Narrow columns for the numbers, the room for the subject.
+        table.autofit = False
+        for row in table.rows:
+            for cell, inches in zip(row.cells, (0.45, 1.1, 1.4, 1.4, 1.65, 0.5)):
+                cell.width = Inches(inches)
     number = 0
     for section in translation.sections:
         if section.is_email:
             number += 1
-            subject = next(
-                (piece.text for label, piece in section.fields if label == "Subject"),
-                "",
-            )
+            subject = section.shown("Subject")
             heading = f"Email {number} of {emails}" + (
                 f": {clean(subject)}" if subject else ""
             )
             document.add_heading(heading, level=2)
+            if section.page:
+                document.add_paragraph().add_run(
+                    f"Page {section.page} of the original"
+                ).italic = True
             for label, piece in section.fields:
                 paragraph = document.add_paragraph()
                 paragraph.add_run(f"{label}: ").bold = True

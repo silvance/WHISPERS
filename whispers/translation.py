@@ -275,10 +275,20 @@ class Piece:
 class TranslatedSection:
     fields: List[Tuple[str, Piece]] = field(default_factory=list)
     paragraphs: List[Piece] = field(default_factory=list)
+    # The page of the document an email starts on, from 1, where known.
+    page: Optional[int] = None
 
     @property
     def is_email(self) -> bool:
         return bool(self.fields)
+
+    def shown(self, *labels: str) -> str:
+        """What is shown for the first of ``labels`` this email has."""
+        for label in labels:
+            for name, piece in self.fields:
+                if name == label:
+                    return piece.text
+        return ""
 
 
 @dataclass
@@ -290,6 +300,40 @@ class TranslatedDocument:
     names: Dict[str, str] = field(default_factory=dict)
     # Running page headers and footers taken out before translating.
     removed: List[str] = field(default_factory=list)
+    # The transport headers and report fields left out of the emails: each
+    # name, and how many lines it took in the whole document.
+    not_shown: Dict[str, int] = field(default_factory=dict)
+
+    def emails(self) -> List[TranslatedSection]:
+        return [section for section in self.sections if section.is_email]
+
+    def not_shown_note(self) -> str:
+        """One sentence on what was left out of the emails, or ""."""
+        total = sum(self.not_shown.values())
+        if not total:
+            return ""
+        names = sorted(self.not_shown, key=lambda name: -self.not_shown[name])
+        listed = ", ".join(names[:6]) + (" and others" if len(names) > 6 else "")
+        return (
+            "Each email is shown with its sender, recipients, date, subject, "
+            f"attachment names and what it says. {total} other line(s) round "
+            f"the emails were left out ({listed}): transport headers and "
+            "report fields, which are in the original."
+        )
+
+    def email_index(self) -> List[Tuple[int, str, str, str, str, Optional[int]]]:
+        """Each email in turn: its number, date, sender, recipients, subject, page."""
+        return [
+            (
+                number,
+                section.shown("Date", "Sent"),
+                section.shown("From"),
+                section.shown("To"),
+                section.shown("Subject"),
+                section.page,
+            )
+            for number, section in enumerate(self.emails(), 1)
+        ]
 
     def left_out(self) -> List[str]:
         """The page headers and footers taken out, each once, page numbers aside."""
@@ -347,13 +391,22 @@ class TranslatedDocument:
                 f"{len(self.removed)} repeated page header, footer and page-number "
                 "line(s) were left out; they are listed at the end."
             )
-        emails = sum(1 for section in self.sections if section.is_email)
+        if self.not_shown_note():
+            lines.append(self.not_shown_note())
+        emails = len(self.emails())
+        if emails > 1:
+            lines += ["", f"The {emails} emails:"]
+            for number, when, sender, _, subject, page in self.email_index():
+                where = f" (page {page})" if page else ""
+                parts = [part for part in (when, sender, subject) if part]
+                lines.append(f"{number:>4}. " + " | ".join(parts) + where)
         number = 0
         for section in self.sections:
             lines.append("")
             if section.is_email:
                 number += 1
-                lines.append(f"──────── Email {number} of {emails} ────────")
+                where = f", page {section.page}" if section.page else ""
+                lines.append(f"──────── Email {number} of {emails}{where} ────────")
                 for label, piece in section.fields:
                     lines.append(f"{label}: {piece.text}")
                     if piece.translated:
@@ -480,7 +533,9 @@ def translate_document(
         return piece
 
     for section in sections:
-        out = TranslatedSection()
+        out = TranslatedSection(page=section.page)
+        for name, count in section.left_out.items():
+            document.not_shown[name] = document.not_shown.get(name, 0) + count
         for label, value in section.fields:
             if label in TRANSLATED_FIELDS:
                 out.fields.append((label, route(value)))
