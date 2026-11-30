@@ -106,6 +106,104 @@ def test_the_pdf_has_a_summary_then_each_foreign_page_beside_its_english(
     assert (width, height) == pytest.approx((1224, 792))
 
 
+def _page_texts(path):
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(str(path))
+    try:
+        return [pdf[i].get_textpage().get_text_range() for i in range(len(pdf))]
+    finally:
+        pdf.close()
+
+
+def test_pages_drawn_a_few_at_a_time_come_out_the_same_and_in_order(
+    report_pdf, tmp_path, monkeypatch
+):
+    """A long report is drawn in batches: finishing its pages one by one in
+    one document took four times as long for twice the pages."""
+    from whispers import side_by_side
+
+    triage = _triage(report_pdf)
+    together = _page_texts(write_pdf(triage, tmp_path / "together.en.pdf"))
+    monkeypatch.setattr(side_by_side, "_SHEETS_AT_ONCE", 1)
+    one_by_one = _page_texts(write_pdf(triage, tmp_path / "one.en.pdf"))
+    assert one_by_one == together
+    assert "Page 1 of 3" in one_by_one[1] and "Page 3 of 3" in one_by_one[2]
+
+
+def test_pages_of_different_sizes_each_keep_their_own(tmp_path):
+    """Pages are copied over a batch at a time, and a batch is of one size."""
+    pytest.importorskip("pypdfium2")
+    import pypdfium2 as pdfium
+
+    from whispers.side_by_side import _Pdf
+
+    pdf = _Pdf()
+    for size, text in (
+        ((612, 792), SPANISH),
+        ((792, 612), SPANISH),
+        ((612, 792), FRENCH),
+    ):
+        page = pdf.doc.new_page(*size)
+        pdf.text(page, text, 72, size[1] - 92, pdf.regular, 10)
+        page.gen_content()
+        page.close()
+    path = tmp_path / "sizes.pdf"
+    pdf.save(path)
+    out = write_pdf(_triage(path), tmp_path / "sizes.en.pdf")
+    result = pdfium.PdfDocument(str(out))
+    try:
+        sizes = [result.get_page_size(i) for i in range(1, len(result))]
+    finally:
+        result.close()
+    assert sizes == [
+        pytest.approx((1224, 792)),
+        pytest.approx((1584, 612)),
+        pytest.approx((1224, 792)),
+    ]
+    texts = _page_texts(out)
+    assert ["Page 1 of 3" in texts[1], "Page 2 of 3" in texts[2]] == [True, True]
+    assert "Page 3 of 3" in texts[3] and FRENCH in texts[3]
+
+
+def test_writing_the_pdf_says_how_far_it_is_and_can_be_stopped(report_pdf, tmp_path):
+    from whispers.transcription import CancelledError
+
+    said = []
+    out = write_pdf(
+        _triage(report_pdf), tmp_path / "report.en.pdf", progress=said.append
+    )
+    assert said[-1] == "Writing the side-by-side PDF: page 2 of 2…"
+    # Nothing is left under the name, or half-written beside it, when stopped.
+    stopped = tmp_path / "stopped.en.pdf"
+    with pytest.raises(CancelledError):
+        write_pdf(_triage(report_pdf), stopped, cancelled=lambda: True)
+    assert out.exists() and [p.name for p in tmp_path.glob("stopped*")] == []
+    assert [p.name for p in tmp_path.glob("*.part")] == []
+
+
+def test_a_page_shown_again_for_english_that_runs_on(report_pdf, tmp_path):
+    class Long(Fake):
+        def translate(self, text):
+            return "the convoy left at six and was not seen again. " * 400
+
+    triage = translate_pages(
+        report_pdf,
+        read_pdf(report_pdf),
+        forced=None,
+        installed={"es"},
+        names=NAMES,
+        detect=detect_test_languages,
+        translator_for=Long,
+        software=SOFTWARE,
+    )
+    texts = _page_texts(write_pdf(triage, tmp_path / "long.en.pdf"))
+    first = [text for text in texts if "Page 1 of 3" in text]
+    assert len(first) > 1 and "Page 1 of 3 (continued)" in first[1]
+    # The original page is beside each part of its English.
+    assert all(SPANISH in text for text in first)
+
+
 @pytest.mark.skipif(
     importlib.util.find_spec("docx") is None, reason="python-docx not installed"
 )
@@ -114,7 +212,11 @@ def test_the_word_copy_is_a_table_of_passages(report_pdf, tmp_path):
 
     from whispers.export import side_by_side_docx
 
-    out = side_by_side_docx(_triage(report_pdf), tmp_path / "report.en.docx")
+    said = []
+    out = side_by_side_docx(
+        _triage(report_pdf), tmp_path / "report.en.docx", progress=said.append
+    )
+    assert said == ["Writing the Word table: passage 2 of 2…"]
     table = docx.Document(str(out)).tables[0]
     rows = [[cell.text for cell in row.cells] for row in table.rows]
     assert rows[0] == [

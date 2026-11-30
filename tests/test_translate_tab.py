@@ -205,6 +205,44 @@ def test_a_batch_pdf_is_written_side_by_side(page, report_pdf, monkeypatch):
     )
 
 
+def test_the_other_copies_are_written_when_the_pdf_cannot_be(
+    page, report_pdf, monkeypatch
+):
+    from conftest import detect_test_languages
+
+    from whispers.side_by_side import translate_pages
+
+    tab, root, _, module = page
+    monkeypatch.setattr(
+        module,
+        "translate_pages",
+        functools.partial(
+            translate_pages,
+            detect=detect_test_languages,
+            translator_for=Fake,
+            software=[("WHISPERS", "test")],
+        ),
+    )
+
+    def fails(*args, **kwargs):
+        raise RuntimeError("Could not copy the pages of the original.")
+
+    monkeypatch.setattr(module, "write_pdf", fails)
+    tab._translate_lang_codes["Spanish"] = "es"
+    folder = report_pdf.parent
+    (folder / "report.en.pdf").write_bytes(b"an earlier run's copy")
+    tab._add_translate_paths([report_pdf])
+    tab._translate_files_worker([report_pdf], set())
+    _settle(root)
+    # The translation is not lost with the copy that failed, and an earlier
+    # run's PDF is not left to pass for this one's.
+    assert not (folder / "report.en.pdf").exists()
+    assert "[1] Spanish" in (folder / "report.en.txt").read_text(encoding="utf-8")
+    assert (folder / "report.en.docx").exists()
+    assert "report.en.pdf could not be written" in _output(tab)
+    assert "Every passage is in report.en.txt and report.en.docx." in _output(tab)
+
+
 def test_settings_are_remembered(page):
     tab, _, _, module = page
     tab.apply_settings(
