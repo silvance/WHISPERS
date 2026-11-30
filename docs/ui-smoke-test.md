@@ -514,6 +514,12 @@ recording containing that person speaking for more than three seconds.
       messages are not highlighted. The English for each number is on the
       right. `<name>.en.docx` opens in Word as a table of the same passages,
       Arabic right to left. Result lists what each PDF held.
+- [ ] Translate, a long report: batch a PDF of a thousand pages or more with
+      foreign text on most of them. After "Translating passage N of N", the
+      status line moves on to "Writing the side-by-side PDF: page ... of ..."
+      and then "Writing the Word table: passage ... of ...", and finishes.
+      `<name>.en.txt` is there as soon as translating ends. `<name>.en.pdf` is
+      not many times the size of the original.
 - [ ] The PDF output choice is remembered after closing and reopening WHISPERS.
 - [ ] Side by side, page geometry: batch a report with landscape pages (wide
       tables). Each page comes out the right way up, and every highlight sits

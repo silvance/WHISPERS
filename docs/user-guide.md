@@ -1083,6 +1083,19 @@ after a few seconds, estimates the time left. A passage that repeats (a chat's
 "[Picture]", a system message) is translated once. **Cancel** stops at the next
 passage.
 
+Once the last passage is translated, the copies are written, and the status
+line says which and how far it has got:
+
+1. The text listing (`<name>.en.txt`), which takes a moment. From then on
+   the translation is on disk whatever happens next.
+2. The side-by-side PDF.
+3. The Word table.
+
+On a report of several thousand pages the PDF and the Word table take a few
+minutes each. If the PDF cannot be written, Result says so, and the other two
+copies still hold every passage. A Word table of tens of thousands of rows is
+slow to open in Word; the text listing holds the same passages.
+
 ---
 
 ## 12. When something goes wrong

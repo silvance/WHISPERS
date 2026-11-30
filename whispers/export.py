@@ -13,7 +13,15 @@ from typing import TYPE_CHECKING, Any, Dict, Optional, Union
 
 from .documents import RIGHT_TO_LEFT, clean, dominant_script
 from .speaker_names import LEAD_LEGEND, any_leads
-from .transcription import Segment, TranscriptionResult, clock_time, note_lines
+from .transcription import (
+    CancelCallback,
+    CancelledError,
+    ProgressCallback,
+    Segment,
+    TranscriptionResult,
+    clock_time,
+    note_lines,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .side_by_side import Triage
@@ -212,13 +220,20 @@ def translation_to_docx(
     return out
 
 
-def side_by_side_docx(triage: "Triage", path: PathLike) -> Path:
+def side_by_side_docx(
+    triage: "Triage",
+    path: PathLike,
+    *,
+    progress: Optional[ProgressCallback] = None,
+    cancelled: Optional[CancelCallback] = None,
+) -> Path:
     """Write the foreign passages of a PDF beside their translations, as a table.
 
     One row per passage: page, number (as marked in the side-by-side PDF),
     language, the original and the English. Word lays out Arabic and Chinese
     itself, so this copy shows every character of both, and a linguist can
-    edit it.
+    edit it. A long report makes a long table (tens of thousands of rows take
+    minutes), so ``progress`` is told how far it has got.
     """
     from docx.shared import Pt
 
@@ -231,6 +246,17 @@ def side_by_side_docx(triage: "Triage", path: PathLike) -> Path:
     for line in header_lines(triage):
         document.add_paragraph(clean(line))
     marks = triage.all_marked()
+    small = Pt(9)
+
+    def put(cell: Any, text: str, bold: bool = False) -> Any:
+        """Set a cell's text in the table's type size; returns its paragraph."""
+        paragraph = cell.paragraphs[0]
+        run = paragraph.add_run(text)
+        run.font.size = small
+        if bold:
+            run.bold = True
+        return paragraph
+
     if not marks:
         document.add_paragraph("No foreign-language text was found.")
     else:
@@ -240,28 +266,27 @@ def side_by_side_docx(triage: "Triage", path: PathLike) -> Path:
             table.rows[0].cells,
             ("Page", "#", "Language", "Original", "English (machine translation)"),
         ):
-            cell.text = ""
-            cell.paragraphs[0].add_run(text).bold = True
-        for m in marks:
+            put(cell, text, bold=True)
+        for done, m in enumerate(marks, 1):
+            if cancelled is not None and cancelled():
+                raise CancelledError("Cancelled.")
             row = table.add_row().cells
-            row[0].text = str(m.passage.page + 1)
-            row[1].text = str(m.number)
+            put(row[0], str(m.passage.page + 1))
+            put(row[1], str(m.number))
             code = m.piece.missing or m.piece.language
-            row[2].text = triage.name(code) + (
-                " (no language pack)" if m.piece.missing else ""
+            put(
+                row[2],
+                triage.name(code) + (" (no language pack)" if m.piece.missing else ""),
             )
-            row[3].text = clean(m.passage.text)
-            _direction(row[3].paragraphs[0], m.passage.text)
-            row[4].text = (
+            _direction(put(row[3], clean(m.passage.text)), m.passage.text)
+            put(
+                row[4],
                 "Not translated: no language pack in this copy."
                 if m.piece.missing
-                else clean(m.piece.text)
+                else clean(m.piece.text),
             )
-        for row in table.rows:
-            for cell in row.cells:
-                for paragraph in cell.paragraphs:
-                    for run in paragraph.runs:
-                        run.font.size = Pt(9)
+            if progress is not None and (done % 1000 == 0 or done == len(marks)):
+                progress(f"Writing the Word table: passage {done} of {len(marks)}…")
     out = Path(path)
     document.save(str(out))
     return out

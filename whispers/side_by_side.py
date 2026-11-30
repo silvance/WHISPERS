@@ -25,7 +25,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from .documents import Section
 from .passages import Box, PageText, Passage, read_pdf
-from .transcription import CancelCallback, ProgressCallback
+from .transcription import CancelCallback, CancelledError, ProgressCallback
 from .translation import (
     DocumentProgress,
     Piece,
@@ -403,13 +403,14 @@ def _latin(text: str) -> str:
 class _Pdf:
     """Drawing on new pages with pdfium: text, boxes, the original page."""
 
-    def __init__(self) -> None:
+    def __init__(self, doc=None) -> None:
         import pypdfium2 as pdfium
         import pypdfium2.raw as raw
 
         self.pdfium = pdfium
         self.raw = raw
-        self.doc = pdfium.PdfDocument.new()
+        # A font belongs to the document it was loaded for.
+        self.doc = pdfium.PdfDocument.new() if doc is None else doc
         self.regular = raw.FPDFText_LoadStandardFont(self.doc.raw, b"Helvetica")
         self.bold = raw.FPDFText_LoadStandardFont(self.doc.raw, b"Helvetica-Bold")
         self._widths: Dict[Tuple[int, str], float] = {}
@@ -483,21 +484,66 @@ class _Pdf:
         raw.FPDFPath_SetDrawMode(obj, raw.FPDF_FILLMODE_WINDING, stroke is not None)
         raw.FPDFPage_InsertObject(page.raw, obj)
 
-    def tag(self, page, number: int, x: float, y_top: float, rgb) -> float:
-        """A numbered tag with its top left at (x, y_top); returns its width."""
-        label = str(number)
-        width = self.width(label, self.bold, 6.5) + 4
-        self.rect(page, (x, y_top - 9, x + width, y_top), (*rgb, 255))
-        self.text(page, label, x + 2, y_top - 7, self.bold, 6.5, (255, 255, 255))
-        return width
+    def draw(self, page, sheet: "_Sheet") -> None:
+        """Draw what was laid out on ``sheet`` onto ``page``."""
+        for kind, *what in sheet.marks:
+            if kind == "rect":
+                self.rect(page, *what)
+            else:
+                text, x, y, bold, size, rgb = what
+                font = self.bold if bold else self.regular
+                self.text(page, text, x, y, font, size, rgb)
 
     def save(self, path: PathLike) -> None:
         self.doc.save(str(path))
         self.doc.close()
 
 
-def write_pdf(triage: Triage, path: PathLike) -> Path:
-    """Write the side-by-side translation of ``triage`` to ``path``."""
+class _Sheet:
+    """One page of the result as laid out: the boxes and text to draw on it.
+
+    Laying a page out and drawing it are kept apart so that pages can be
+    drawn many at a time (see :func:`_add_sheets`).
+    """
+
+    def __init__(self, index: int, width: float, height: float) -> None:
+        # The page of the original shown on the left, and its size as shown.
+        self.index = index
+        self.width = width
+        self.height = height
+        self.marks: List[tuple] = []
+
+    def rect(self, box: Box, rgba, stroke: Optional[Tuple[int, int, int]] = None):
+        self.marks.append(("rect", box, rgba, stroke))
+
+    def text(self, text: str, x: float, y: float, bold: bool, size: float, rgb=_BLACK):
+        self.marks.append(("text", text, x, y, bold, size, rgb))
+
+    def tag(self, out: _Pdf, number: int, x: float, y_top: float, rgb) -> float:
+        """A numbered tag with its top left at (x, y_top); returns its width."""
+        label = str(number)
+        width = out.width(label, out.bold, 6.5) + 4
+        self.rect((x, y_top - 9, x + width, y_top), (*rgb, 255))
+        self.text(label, x + 2, y_top - 7, True, 6.5, (255, 255, 255))
+        return width
+
+
+# How many pages of the result are drawn in one go. More share their fonts
+# with more pages; fewer keep each go quick (see _add_sheets).
+_SHEETS_AT_ONCE = 200
+
+
+def write_pdf(
+    triage: Triage,
+    path: PathLike,
+    *,
+    progress: Optional[ProgressCallback] = None,
+    cancelled: Optional[CancelCallback] = None,
+) -> Path:
+    """Write the side-by-side translation of ``triage`` to ``path``.
+
+    The file appears under its name only once it is whole.
+    """
     import pypdfium2 as pdfium
 
     out = _Pdf()
@@ -507,26 +553,44 @@ def write_pdf(triage: Triage, path: PathLike) -> Path:
         width = 2 * (first.width if first else 612.0)
         height = first.height if first else 792.0
         _summary_page(out, triage, width, height)
-        for index in sorted(triage.marked):
-            _translated_page(out, triage, source, index)
+        waiting: List[_Sheet] = []
+        pages = sorted(triage.marked)
+        for done, index in enumerate(pages, 1):
+            if cancelled is not None and cancelled():
+                raise CancelledError("Cancelled.")
+            sheets = _lay_out(out, triage, index)
+            same_size = not waiting or (
+                round(waiting[0].width, 2) == round(sheets[0].width, 2)
+                and round(waiting[0].height, 2) == round(sheets[0].height, 2)
+            )
+            if waiting and (
+                not same_size or len(waiting) + len(sheets) > _SHEETS_AT_ONCE
+            ):
+                _add_sheets(out, source, waiting)
+                waiting = []
+            waiting += sheets
+            if progress is not None and (done % 20 == 0 or done == len(pages)):
+                progress(f"Writing the side-by-side PDF: page {done} of {len(pages)}…")
+        if waiting:
+            _add_sheets(out, source, waiting)
     finally:
         source.close()
     target = Path(path)
-    out.save(target)
+    unfinished = target.with_name(target.name + ".part")
+    out.save(unfinished)
+    unfinished.replace(target)
     return target
 
 
-def _footer(out: _Pdf, page, triage: Triage) -> None:
-    out.text(
-        page,
+def _footer_text(triage: Triage) -> str:
+    return (
         f"{triage.source.name}  ·  SHA-256 {triage.sha256[:16]}…  ·  Unreviewed "
-        "machine translation for triage, not a certified translation",
-        _MARGIN,
-        14,
-        out.regular,
-        6.5,
-        _GREY,
+        "machine translation for triage, not a certified translation"
     )
+
+
+def _footer(out: _Pdf, page, triage: Triage) -> None:
+    out.text(page, _footer_text(triage), _MARGIN, 14, out.regular, 6.5, _GREY)
 
 
 def _summary_page(out: _Pdf, triage: Triage, width: float, height: float) -> None:
@@ -579,47 +643,97 @@ def _summary_page(out: _Pdf, triage: Triage, width: float, height: float) -> Non
     page.close()
 
 
-def _translated_page(out: _Pdf, triage: Triage, source, index: int) -> None:
+def _add_sheets(out: _Pdf, source, sheets: Sequence[_Sheet]) -> None:
+    """Add ``sheets``, all of one page size, to the end of the result.
+
+    Each sheet shows a page of the original on its left half. The originals
+    are copied over together and set two to a sheet beside a blank page, so
+    that the library places each one as it is shown (turned pages, pages
+    whose coordinates do not start at their corner) and copies what they
+    share, the fonts above all, once for all of them. Copied one page at a
+    time, every page carried its own copy of every font it used: 338 test
+    pages made a 15 MB file from 0.6 MB, and a long report would not fit in
+    memory.
+
+    The sheets are drawn in a document of their own and moved to the result
+    when done. The library looks through the whole of a document each time
+    a page in it is finished, so finishing the pages of a long result one by
+    one in the result itself took four times as long for twice the pages,
+    and a report of thousands never finished.
+    """
+    raw, pdfium = out.raw, out.pdfium
+    width, height = sheets[0].width, sheets[0].height
+    originals = pdfium.PdfDocument.new()
+    try:
+        indexes = (ctypes.c_int * len(sheets))(*[sheet.index for sheet in sheets])
+        if not raw.FPDF_ImportPagesByIndex(
+            originals.raw, source.raw, indexes, len(sheets), 0
+        ):
+            raise RuntimeError("Could not copy the pages of the original.")
+        for place in range(len(sheets)):
+            originals.new_page(width, height, index=2 * place + 1).close()
+        handle = raw.FPDF_ImportNPagesToOne(
+            originals.raw, ctypes.c_float(2 * width), ctypes.c_float(height), 2, 1
+        )
+        if not handle:
+            raise RuntimeError("Could not set the original pages beside their English.")
+        drawn = _Pdf(pdfium.PdfDocument(handle))
+        try:
+            if len(drawn.doc) != len(sheets):
+                raise RuntimeError("The original pages did not come over one for one.")
+            for place, sheet in enumerate(sheets):
+                page = drawn.doc[place]
+                drawn.draw(page, sheet)
+                page.gen_content()
+                page.close()
+            out.doc.import_pages(drawn.doc)
+        finally:
+            drawn.doc.close()
+    finally:
+        originals.close()
+
+
+def _lay_out(out: _Pdf, triage: Triage, index: int) -> List[_Sheet]:
+    """The sheets for page ``index``: its passages marked, the English beside them.
+
+    One sheet, and further ones showing the page again where the English
+    runs on. ``out`` is used to measure text.
+    """
     info = triage.pages[index]
     marks = triage.marked[index]
     panel_left = info.width + _GUTTER
     panel_width = max(160.0, info.width - _GUTTER - _MARGIN)
     total = len(triage.pages)
-    # One copy of the original page, shown again on any continuation page.
-    original = source.page_as_xobject(index, out.doc)
+    sheets: List[_Sheet] = []
 
-    def new_page(continued: bool):
-        page = out.doc.new_page(info.width * 2, info.height)
-        page.insert_obj(original.as_pageobject())
-        out.rect(
-            page, (info.width, 0, info.width + 0.6, info.height), (180, 180, 180, 255)
-        )
+    def new_sheet(continued: bool) -> _Sheet:
+        sheet = _Sheet(index, info.width, info.height)
+        sheet.rect((info.width, 0, info.width + 0.6, info.height), (180, 180, 180, 255))
         for m in marks:
             missing = bool(m.piece.missing)
             left, bottom, right, top = m.passage.box
-            out.rect(
-                page,
+            sheet.rect(
                 (left - 1, bottom - 1, right + 1, top + 1),
                 _MISSING_HIGHLIGHT if missing else _HIGHLIGHT,
             )
             tag_width = out.width(str(m.number), out.bold, 6.5) + 4
             x = left - tag_width - 2 if left - tag_width - 2 > 2 else left
-            out.tag(page, m.number, x, top + 1, _MISSING_TAG if missing else _TAG)
+            sheet.tag(out, m.number, x, top + 1, _MISSING_TAG if missing else _TAG)
         title = f"Page {index + 1} of {total}" + (" (continued)" if continued else "")
-        out.text(page, title, panel_left, info.height - _MARGIN, out.bold, 9)
-        out.text(
-            page,
+        sheet.text(title, panel_left, info.height - _MARGIN, True, 9)
+        sheet.text(
             "English machine translation of the numbered passages",
             panel_left,
             info.height - _MARGIN - 11,
-            out.regular,
+            False,
             7,
             _GREY,
         )
-        _footer(out, page, triage)
-        return page
+        sheet.text(_footer_text(triage), _MARGIN, 14, False, 6.5, _GREY)
+        sheets.append(sheet)
+        return sheet
 
-    page = new_page(False)
+    sheet = new_sheet(False)
     cursor = info.height - _MARGIN - 28
     aligned = True
     for m in marks:
@@ -643,34 +757,27 @@ def _translated_page(out: _Pdf, triage: Triage, source, index: int) -> None:
         # A passage that would not fit goes to the next page, unless it would
         # not fit on one anyway: then it starts here and runs on.
         if room < needed and (fits_a_page or room < 11 + 3 * _LEADING):
-            page.gen_content()
-            page.close()
-            page = new_page(True)
+            sheet = new_sheet(True)
             aligned = False
             top = info.height - _MARGIN - 28
-        tag_width = out.tag(
-            page, m.number, panel_left, top, _MISSING_TAG if missing else _TAG
+        tag_width = sheet.tag(
+            out, m.number, panel_left, top, _MISSING_TAG if missing else _TAG
         )
-        out.text(
-            page,
+        sheet.text(
             label,
             panel_left + tag_width + 4,
             top - 7,
-            out.bold,
+            True,
             7.5,
             _MISSING_TAG if missing else _GREY,
         )
         y = top - 11 - _BODY
         for line in lines:
             if y < _MARGIN + 10:
-                page.gen_content()
-                page.close()
-                page = new_page(True)
+                sheet = new_sheet(True)
                 aligned = False
                 y = info.height - _MARGIN - 28 - _BODY
-            out.text(page, line, panel_left, y, out.regular, _BODY)
+            sheet.text(line, panel_left, y, False, _BODY)
             y -= _LEADING
         cursor = y - 4
-    page.gen_content()
-    page.close()
-    original.close()
+    return sheets

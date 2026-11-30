@@ -501,12 +501,38 @@ class TranslateTab:
         )
         if not triage.marked:
             return False, triage.summary() + hint
-        write_pdf(triage, _side_by_side_copy(src))
+        # The text listing first: it takes a moment, and with it on disk the
+        # translation is kept whatever happens to the copies that take longer.
         src.with_name(f"{src.stem}.en.txt").write_text(
             render_side_by_side(triage), encoding="utf-8"
         )
-        side_by_side_docx(triage, _word_copy(src))
-        return True, triage.summary() + hint
+        copy = _side_by_side_copy(src)
+        self._set_translate_status(f"Writing {copy.name}…")
+        written = f" Written to {copy.name}."
+        try:
+            write_pdf(
+                triage,
+                copy,
+                progress=self._set_translate_status,
+                cancelled=self._cancel_event.is_set,
+            )
+        except CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the other copies still get written
+            # An earlier run's copy would pass for this one's.
+            copy.unlink(missing_ok=True)
+            written = (
+                f" {copy.name} could not be written ({friendly_error(exc)}). "
+                f"Every passage is in {src.stem}.en.txt and {_word_copy(src).name}."
+            )
+        self._set_translate_status(f"Writing {_word_copy(src).name}…")
+        side_by_side_docx(
+            triage,
+            _word_copy(src),
+            progress=self._set_translate_status,
+            cancelled=self._cancel_event.is_set,
+        )
+        return True, triage.summary() + hint + written
 
     def _removed_from(self, text: str) -> List[str]:
         """The page headers and footers left out of ``text`` when it was extracted.
@@ -716,12 +742,7 @@ class TranslateTab:
                     extracted_count += 1
                     if wrote:
                         translated_count += 1
-                        found.append(
-                            f"{src.name}: {summary} Written to "
-                            f"{_side_by_side_copy(src).name}."
-                        )
-                    else:
-                        found.append(f"{src.name}: {summary}")
+                    found.append(f"{src.name}: {summary}")
                     self._set_translate_progress((index + 1) / total)
                     continue
                 # Get the foreign text: read text files directly, OCR images/PDFs.
