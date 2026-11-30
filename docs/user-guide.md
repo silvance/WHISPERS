@@ -973,14 +973,37 @@ read through. Each PDF or image gets:
 
 Images are always written as a reading copy.
 
-When a PDF holds emails (an Outlook or eDiscovery export), the reading copy is
-laid out one email at a time:
+When a PDF holds emails (an Outlook or eDiscovery export, or the emails of a
+forensic report), the reading copy is laid out one email at a time, and shows
+only what a reader needs:
 
-- Each email's From, Sent, To and Cc lines are kept exactly as written.
-- Its Subject is translated, with the original underneath.
-- Banners, running headers and page numbers that repeat on every page are left
-  out, so they no longer interrupt the text. What was left out is listed at
-  the end, so nothing disappears unseen.
+- **A list of the emails first:** each one's number, date, sender, recipients,
+  subject in English and page, to pick out the ones worth reading.
+- **Each email** with its date, From, To and Cc lines exactly as written, its
+  subject translated with the original underneath, the names of its
+  attachments, the page of the original it starts on, and what it says.
+- **Transport headers are left out.** The lines mail servers add to a message
+  (Received, DKIM-Signature, X-Mailer and the rest) tell a reader nothing
+  about what was said. A name or subject the headers hold in encoded form
+  (`=?UTF-8?B?...?=`) is put back as text.
+- **So are the fields a report prints round each message:** folder, status,
+  source file, hashes. The copy says how many lines were left out and which
+  kinds. They are all still in the original and in `<name>.ocr.txt`.
+- **Banners, running headers and page numbers** that repeat on every page are
+  left out too, and listed at the end.
+
+A line is only left out when it sits among an email's header fields or under
+its body. A line of the message itself that happens to start "Status:" or
+"Received:" stays where it is.
+
+Two limits:
+
+- **Emails printed as a table**, one row for each with From, Subject and Body
+  in columns, are not taken apart this way: the cells of a row come out of
+  the PDF run together. Use side by side for those.
+- **A message forwarded inside another** stays part of the one that forwards
+  it when it follows a line such as "Forwarded message". Without such a
+  line it is shown as an email of its own.
 
 ### What it leaves alone
 

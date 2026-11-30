@@ -193,6 +193,219 @@ def test_one_field_line_in_running_text_is_not_an_email():
     assert section.paragraphs[1] == "Subject: the budget"
 
 
+# -- emails with their transport headers ----------------------------------------
+
+# Two emails as a forensic report prints them, made up: the report's own
+# fields, the message's transport headers under "Headers:", what it says
+# under "Body:", then the report's fields about the file.
+_REPORT_EMAILS = """Emails (2)
+#: 1
+From: 王伟 <wangwei88@163.com>
+To: John Smith <jsmith@example.com>
+Subject: 关于下周的会议安排
+Timestamp: 3/12/2023 10:15:22 AM(UTC+8)
+Folder: Inbox
+Status: Read
+Headers:
+Delivered-To: jsmith@example.com
+Received: by 2002:a05:6a10:2b9d with SMTP id k29csp771201pxb; Sun, 12 Mar 2023 02:15:25 -0800
+(PST)
+X-Received: by 2002:a17:902:e5c1 with SMTP id
+u1-20020a170902e5c100b0019e7a2f53d4mr17435plf.31.1678616125103;
+Received-SPF: pass (google.com: domain of wangwei88@163.com designates 220.181.12.11 as
+permitted sender) client-ip=220.181.12.11;
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=163.com; s=s110527;
+h=Date:From:Subject; bh=dGVzdGJvZHloYXNo; b=aB3xK9pQ7mZ2vT5rY8uW
+Date: Sun, 12 Mar 2023 18:15:22 +0800 (CST)
+From: =?UTF-8?B?546L5Lyf?= <wangwei88@163.com>
+To: John Smith <jsmith@example.com>
+Subject: =?UTF-8?B?5YWz5LqO5LiL5ZGo55qE5Lya6K6u5a6J5o6S?=
+X-Mailer: Coremail Webmail Server Version XT5.0.14 build 20230109(dcb5de15) Copyright
+163com
+Message-ID: <4f2c1a.9d31.186d5e0a98c.Coremail.wangwei88@163.com>
+Body:
+史密斯先生，您好：
+下周三上午九点在上海办公室开会。
+Status: 合同已经准备好了
+Attachments: 会议议程.pdf
+Source file: jsmith/Library/Mail/INBOX.mbox/Messages/48211.emlx : 0x0 (Size: 20992
+bytes)
+MD5: 9e107d9d372bb6826bd81d3542a419d1
+#: 2
+From: John Smith <jsmith@example.com>
+To: 王伟 <wangwei88@163.com>
+Subject: Re: 关于下周的会议安排
+Timestamp: 3/12/2023 11:02:44 AM(UTC+8)
+Folder: Sent
+Body:
+Confirmed. I will bring the contract.
+Source file: jsmith/Library/Mail/Sent.mbox/Messages/48212.emlx : 0x0 (Size: 1024 bytes)"""
+
+
+def test_an_email_is_shown_without_its_transport_headers_and_report_fields():
+    cover, first, second = parse(_REPORT_EMAILS)
+    assert cover.paragraphs == ["Emails (2)"]
+    # When, from whom, to whom, about what, in that order whatever was printed.
+    assert first.fields == [
+        ("Date", "3/12/2023 10:15:22 AM(UTC+8)"),
+        ("From", "王伟 <wangwei88@163.com>"),
+        ("To", "John Smith <jsmith@example.com>"),
+        ("Subject", "关于下周的会议安排"),
+        ("Attachments", "会议议程.pdf"),
+    ]
+    # What it says, and nothing of the headers, however they wrapped. A line
+    # of it that starts like one of the report's fields is still a line of it.
+    assert first.paragraphs == [
+        "史密斯先生，您好：",
+        "下周三上午九点在上海办公室开会。",
+        "Status: 合同已经准备好了",
+    ]
+    assert first.left_out["Received"] == 1 and first.left_out["X-…"] == 2
+    # The message's own copy of From, To, Subject and Date is not a second email.
+    assert first.left_out["From"] == 1 and first.left_out["Subject"] == 1
+    assert first.left_out["Source file"] == 1 and first.left_out["MD5"] == 1
+    assert second.value("From") == "John Smith <jsmith@example.com>"
+    assert second.value("Attachments") == ""
+    assert second.paragraphs == ["Confirmed. I will bring the contract."]
+
+
+def test_a_subject_a_mail_server_encoded_is_put_back_as_text():
+    text = (
+        "Delivered-To: jsmith@example.com\n"
+        "Received: by 2002:a05:6a10:2b9d with SMTP id k29csp771201pxb;\n"
+        "From: =?UTF-8?B?546L5Lyf?= <wangwei88@163.com>\n"
+        "To: John Smith <jsmith@example.com>\n"
+        "Subject: =?UTF-8?B?5YWz5LqO5LiL5ZGo55qE5Lya6K6u5a6J5o6S?=\n"
+        "Message-ID: <4f2c1a@163.com>\n"
+        "\n"
+        "下周三上午九点开会。"
+    )
+    (email,) = parse(text)
+    assert email.value("From") == "王伟 <wangwei88@163.com>"
+    assert email.value("Subject") == "关于下周的会议安排"
+    assert email.paragraphs == ["下周三上午九点开会。"]
+
+
+def test_what_an_email_says_is_never_taken_for_a_header():
+    from whispers.documents import _technical
+
+    for line in (
+        "client-ip=220.181.12.11;",
+        "(PST)",
+        "u1-20020a170902e5c100b0019e7a2f53d4mr17435plf.31.1678616125103;",
+        "dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=163.com",
+        "Sun, 12 Mar 2023 02:15:25 -0800 (PST)",
+        "by mx.google.com with ESMTPS id d1si4411021plr",
+    ):
+        assert _technical(line), line
+    for line in (
+        "Confirmed. I will bring the contract.",
+        "Thanks",
+        "OK",
+        "https://fastfreight.example/track/FF-20931",
+        "下周三上午九点开会。",
+        "See you at 10:30 on Tuesday then",
+    ):
+        assert not _technical(line), line
+    # A greeting with a colon straight after the headers is where the email
+    # starts, not one more header.
+    text = (
+        "Received: by 2002:a05 with SMTP id k29;\n"
+        "From: Ali <a@example.com>\n"
+        "To: John <j@example.com>\n"
+        "John:\n"
+        "Received: the package, thank you.\n"
+        "Location: warehouse 4"
+    )
+    (email,) = parse(text)
+    assert email.paragraphs == [
+        "John:",
+        "Received: the package, thank you.",
+        "Location: warehouse 4",
+    ]
+
+
+def test_a_forwarded_header_stays_inside_the_email_that_forwards_it():
+    text = (
+        "From: Ali <a@example.com>\n"
+        "To: John <j@example.com>\n"
+        "Subject: Fwd: visa papers\n"
+        "\n"
+        "See below.\n"
+        "---------- Forwarded message ----------\n"
+        "From: Chen Jing <c@example.com>\n"
+        "To: Ali <a@example.com>\n"
+        "Subject: visa papers\n"
+        "Send me the passport photo by Friday."
+    )
+    (email,) = parse(text)
+    assert email.value("From") == "Ali <a@example.com>"
+    assert "From: Chen Jing <c@example.com>" in email.paragraphs
+    assert email.paragraphs[-1] == "Send me the passport photo by Friday."
+
+
+def test_an_email_with_nothing_in_it_does_not_swallow_the_next():
+    text = (
+        "From: Ali <a@example.com>\n"
+        "Sent: Tuesday\n"
+        "Subject: (no text)\n"
+        "From: Sara <s@example.com>\n"
+        "Sent: Wednesday\n"
+        "Subject: Re: (no text)\n"
+        "\n"
+        "Did you mean to send something?"
+    )
+    first, second = parse(text)
+    assert first.value("From") == "Ali <a@example.com>" and not first.paragraphs
+    assert second.value("Sent") == "Wednesday"
+    assert second.paragraphs == ["Did you mean to send something?"]
+
+
+def test_each_email_knows_its_page_and_headers_run_across_a_page_break():
+    from whispers.documents import parse_pages
+
+    pages = [
+        "Emails (2)\n#: 1\nFrom: Ali <a@example.com>\nTo: John <j@example.com>\n"
+        "Body:\nFirst.",
+        "#: 2\nFrom: Sara <s@example.com>\nTo: John <j@example.com>\nHeaders:\n"
+        "Received: by 2002:a05 with SMTP id k29csp771201pxb; Sun, 12 Mar 2023",
+        "02:15:25 -0800 (PST)\nX-Mailer: Coremail\nBody:\nSecond.",
+    ]
+    _, first, second = parse_pages(pages)
+    assert (first.page, second.page) == (1, 2)
+    assert second.paragraphs == ["Second."]
+
+
+def test_report_fields_printed_above_from_head_the_next_email():
+    text = (
+        "Folder: Inbox\nStatus: Read\nFrom: Ali <a@example.com>\n"
+        "To: John <j@example.com>\nBody:\nThe shipment left on Monday.\n"
+        "Status: delayed at the port\n"
+        "Folder: Sent\nStatus: Read\nFrom: John <j@example.com>\n"
+        "To: Ali <a@example.com>\nBody:\nUnderstood."
+    )
+    first, second = parse(text)
+    # The report's "Status:" heads the second email; the one before it is a
+    # line of what the first email says.
+    assert first.paragraphs == [
+        "The shipment left on Monday.",
+        "Status: delayed at the port",
+    ]
+    assert second.left_out == {"Folder": 1, "Status": 1}
+    assert second.paragraphs == ["Understood."]
+
+
+def test_labels_in_chinese_and_russian_and_a_notice_that_is_not_an_email():
+    assert field_label("发件人：王伟 <w@163.com>") == "From"
+    assert field_label("主题：会议") == "Subject"
+    assert field_label("Кому: Иван") == "To"
+    (email,) = parse("发件人：王伟\n收件人：李娜\n主题：会议\n\n明天见。")
+    assert email.value("To") == "李娜" and email.paragraphs == ["明天见。"]
+    # A subject and a time with nobody named is a notice inside a message.
+    (notice,) = parse("通知\n主题：季度会议\n时间：周三九点\n请准时出席。")
+    assert not notice.is_email and len(notice.paragraphs) == 4
+
+
 # -- choose_language ---------------------------------------------------------------
 
 

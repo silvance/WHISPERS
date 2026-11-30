@@ -128,18 +128,26 @@ def remove_page_furniture(pages: Sequence[str]) -> Tuple[List[str], List[str]]:
 
 # -- Email header fields -------------------------------------------------------
 
-# Header labels as Outlook and other mail clients print them, in English and
-# Arabic, mapped to one English name.
+# Header labels as mail clients and forensic reports print them, in English,
+# Arabic, Chinese and Russian, mapped to one English name. These are the
+# fields an email is shown with; everything else round a message is left out
+# (see _TRANSPORT and _REPORT).
 _LABELS: Dict[str, str] = {
     "from": "From",
+    "sender": "From",
     "sent": "Sent",
     "date": "Date",
+    "timestamp": "Date",
+    "date/time": "Date",
+    "sent date/time": "Sent",
+    "received date/time": "Date",
     "to": "To",
+    "recipient": "To",
+    "recipients": "To",
     "cc": "Cc",
     "bcc": "Bcc",
     "subject": "Subject",
     "attachments": "Attachments",
-    "importance": "Importance",
     "reply-to": "Reply-To",
     "من": "From",
     "المرسل": "From",
@@ -153,6 +161,32 @@ _LABELS: Dict[str, str] = {
     "نسخة إلى": "Cc",
     "الموضوع": "Subject",
     "المرفقات": "Attachments",
+    "发件人": "From",
+    "寄件人": "From",
+    "寄件者": "From",
+    "收件人": "To",
+    "收件者": "To",
+    "抄送": "Cc",
+    "副本": "Cc",
+    "密送": "Bcc",
+    "密件副本": "Bcc",
+    "主题": "Subject",
+    "主旨": "Subject",
+    "时间": "Date",
+    "日期": "Date",
+    "发送时间": "Sent",
+    "发件时间": "Sent",
+    "寄件日期": "Sent",
+    "附件": "Attachments",
+    "от": "From",
+    "от кого": "From",
+    "кому": "To",
+    "копия": "Cc",
+    "скрытая копия": "Bcc",
+    "тема": "Subject",
+    "дата": "Date",
+    "отправлено": "Sent",
+    "вложения": "Attachments",
 }
 _FIELD = re.compile(
     r"^\s*("
@@ -172,10 +206,204 @@ _FIELD_AT_END = re.compile(
     + r")\s*$",
     re.IGNORECASE,
 )
+# The order an email's fields are shown in, whatever order they were printed
+# in: when, from whom, to whom, about what.
+_SHOWN_ORDER = ("Date", "Sent", "From", "To", "Cc", "Bcc", "Reply-To", "Subject")
 # Fields whose value can run onto the next lines (long address lists).
 _LISTS = {"To", "Cc", "Bcc", "Attachments"}
 # A header block has at least two of these.
 _CORE = {"From", "Sent", "Date", "To", "Subject"}
+
+
+# What is left out of an email when it is shown. First, the headers mail
+# servers and mail programs add to a message on its way: nobody reading for
+# what was said needs "Received: by 2002:a05:... with SMTP id ...".
+_TRANSPORT = {
+    "received",
+    "return-path",
+    "delivered-to",
+    "message-id",
+    "mime-version",
+    "in-reply-to",
+    "references",
+    "thread-index",
+    "thread-topic",
+    "user-agent",
+    "precedence",
+    "errors-to",
+    "feedback-id",
+    "auto-submitted",
+    "envelope-to",
+    "sensitivity",
+    "received-spf",
+    "authentication-results",
+    "dkim-signature",
+    "domainkey-signature",
+    "organization",
+    "disposition-notification-to",
+    "accept-language",
+    "autocrypt",
+    "mailing-list",
+    "delivery-date",
+    "original-recipient",
+    "comments",
+    "keywords",
+    "newsgroups",
+    "xref",
+}
+_TRANSPORT_PREFIXES = ("x-", "arc-", "list-", "content-", "resent-")
+# Second, what a forensic report prints round each message. These are
+# ordinary words ("Status:", "Location:"), so they count only next to an
+# email's own header fields, never in the middle of what it says.
+_REPORT = {
+    "#",
+    "folder",
+    "status",
+    "priority",
+    "importance",
+    "account",
+    "headers",
+    "source",
+    "source file",
+    "source info",
+    "source extraction",
+    "md5",
+    "sha1",
+    "sha-1",
+    "sha256",
+    "sha-256",
+    "hash",
+    "size",
+    "deleted",
+    "tag",
+    "tags",
+    "labels",
+    "read",
+    "direction",
+    "item id",
+    "evidence number",
+    "recovery method",
+    "location",
+    "artifact",
+    "artifact type",
+    "extraction",
+    "mailbox",
+    "flagged",
+}
+# Of those, the ones nobody writes in a message: where one follows what an
+# email says, the email has ended.
+_AFTER_BODY = {
+    "#",
+    "source file",
+    "source info",
+    "source extraction",
+    "md5",
+    "sha1",
+    "sha-1",
+    "sha256",
+    "sha-256",
+    "item id",
+    "evidence number",
+    "recovery method",
+}
+# The label a report puts before what the email says.
+_BODY_LABELS = {
+    "body",
+    "message body",
+    "message",
+    "content",
+    "text",
+    "正文",
+    "内容",
+    "текст",
+    "сообщение",
+    "النص",
+    "نص الرسالة",
+}
+_LABELLED = re.compile(r"^\s*(#|[^\W\d_][\w /.-]{0,38}?)\s*[:：]\s?(.*)$")
+# Any header as a mail server writes one: a name of letters, digits and
+# hyphens, then a colon.
+_HEADER_NAME = re.compile(r"^([A-Za-z][A-Za-z0-9-]{1,40}):(?:\s|$)")
+# A line that says the header block after it is quoted inside a message (a
+# forward or a reply), not the start of the next one.
+_QUOTED = re.compile(
+    r"forwarded message|original message|begin forwarded|wrote:\s*$"
+    r"|转发|轉寄|原始邮件|原始郵件|写道[:：]\s*$"
+    r"|пересылаем|исходное сообщение|написал"
+    r"|رسالة معاد توجيهها|الرسالة الأصلية",
+    re.IGNORECASE,
+)
+
+_URL = re.compile(r"^(?:https?://|www\.)", re.IGNORECASE)
+_ASSIGNED = re.compile(r"(?:^|[\s;(])[\w.-]+=\S")
+_MAILER = re.compile(r"\b(?:E?SMTPS?A?|LMTPS?|HTTPS?|TLS\S*)\b|\bid \S*\d\S*")
+_CLOCK = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
+_ZONE = re.compile(r"[+-]\d{4}\b|\([A-Z]{2,5}\)")
+
+
+def _technical(line: str) -> bool:
+    """Whether ``line`` reads as the rest of a wrapped header, not as a sentence.
+
+    A long header runs onto the next lines of a page: "client-ip=220.181.12.11;",
+    "(PST)", the second half of a signature. Such a line is left out with the
+    header it belongs to, so this errs towards no: anything in another script,
+    a web address, and anything that reads like words is kept.
+    """
+    text = line.strip()
+    if not text or _URL.match(text):
+        return False
+    if any(char_script(ch) not in (None, "latin") for ch in text):
+        return False
+    words = text.split()
+    if len(words) == 1:
+        return bool(re.search(r"[\d=;:<>@/\\+_()\[\]]", text))
+    if _ASSIGNED.search(text) or text.endswith((";", "=")):
+        return True
+    if _MAILER.search(text):
+        return True
+    if len(words) <= 8 and _CLOCK.search(text) and _ZONE.search(text):
+        return True
+    return max(len(word) for word in words) >= 40
+
+
+def _decoded(value: str) -> str:
+    """``value`` with a name or subject a mail server encoded put back as text.
+
+    Headers travel in plain letters, so a Chinese subject is written
+    "=?UTF-8?B?5YWz5LqO...?=" in them.
+    """
+    if "=?" not in value:
+        return value
+    try:
+        from email.header import decode_header, make_header
+
+        return str(make_header(decode_header(value)))
+    except Exception:  # noqa: BLE001 - an encoding Python does not know: as written
+        return value
+
+
+def _left_out_name(line: str, raw: bool = False) -> Optional[str]:
+    """The name of the header or report field ``line`` holds, if it is left out.
+
+    With ``raw`` (inside a block of a message's own headers) any header a
+    mail server could have written counts, known here or not.
+    """
+    match = _LABELLED.match(line)
+    if match:
+        name = match.group(1).strip()
+        lower = name.lower()
+        if lower in _REPORT:
+            return name
+        if lower in _TRANSPORT or lower.startswith(_TRANSPORT_PREFIXES):
+            return "X-…" if lower.startswith("x-") else name
+    if raw:
+        # A header this list does not know. Nearly all have a hyphen in the
+        # name, and requiring one keeps "John:" at the top of a message from
+        # being taken for a header.
+        header = _HEADER_NAME.match(line)
+        if header and "-" in header.group(1):
+            return header.group(1)
+    return None
 
 
 def _field_match(line: str) -> Optional[Tuple[str, str]]:
@@ -505,9 +733,15 @@ class Section:
     """A run of a document: an email (header fields, then body) or plain text."""
 
     # (English field name, value as written), in the order printed. Empty for
-    # text that is not an email.
+    # text that is not an email. Only the fields an email is shown with: who
+    # sent it, to whom, when, its subject and the names of its attachments.
     fields: List[Tuple[str, str]] = field(default_factory=list)
     paragraphs: List[str] = field(default_factory=list)
+    # The page the email starts on, from 1, where the pages are known.
+    page: Optional[int] = None
+    # The headers and report fields round the email that are not shown: each
+    # name, and how many lines it took.
+    left_out: Dict[str, int] = field(default_factory=dict)
 
     @property
     def is_email(self) -> bool:
@@ -517,42 +751,250 @@ class Section:
         return next((value for name, value in self.fields if name == label), "")
 
 
-def _header_end(lines: Sequence[str], start: int) -> int:
-    """Where the email header block starting at ``start`` ends, or ``start``.
+def _body_label(line: str) -> Optional[str]:
+    """What follows the label on a line like "Body: ...", or None."""
+    match = _LABELLED.match(line)
+    if match and match.group(1).strip().lower() in _BODY_LABELS:
+        return match.group(2).strip()
+    return None
 
-    A block is consecutive field lines (a long To or Cc list may run onto the
-    following lines) holding at least two of From, Sent/Date, To and Subject.
+
+@dataclass
+class _Header:
+    """An email's header block as read from the lines of a document."""
+
+    fields: List[Tuple[str, str]]
+    left_out: Dict[str, int]
+    # The line after the block, and any text on the "Body:" line that ended it.
+    end: int
+    first: str = ""
+
+    @property
+    def is_email(self) -> bool:
+        """Whether this is an email's header: it says who, and one thing more."""
+        names = {name for name, _ in self.fields}
+        return bool(names & {"From", "To"}) and len(names & _CORE) >= 2
+
+
+# A report's "Headers:" block is looked through for its "Body:" label at most
+# this many lines ahead.
+_HEADERS_BLOCK = 400
+
+
+def _headers_block_end(lines: Sequence[str], start: int) -> Optional[int]:
+    """Where the "Body:" label is that ends the "Headers:" block from ``start``.
+
+    A report that prints a message's own headers under a "Headers:" label and
+    what it says under "Body:" has marked both ends of the block. Everything
+    between is header, however it wraps: "designates 220.181.12.11 as
+    permitted sender)" reads like words, and is half of a header. None where
+    no such label follows, or where the block holds text in another script
+    that is not a field, which headers do not.
     """
-    names: Set[str] = set()
+    for index in range(start, min(len(lines), start + _HEADERS_BLOCK)):
+        line = lines[index]
+        if _body_label(line) is not None:
+            return index
+        name = _left_out_name(line)
+        if name is not None and name.lower() in _AFTER_BODY:
+            return None
+        if _field_match(line) is None and any(
+            char_script(ch) not in (None, "latin") for ch in line
+        ):
+            return None
+    return None
+
+
+def _read_header(
+    lines: Sequence[str], start: int, pages: Optional[Sequence[Optional[int]]] = None
+) -> _Header:
+    """The header block that starts at ``lines[start]``.
+
+    A block is field lines one after another: the fields an email is shown
+    with, and among them the transport headers and report fields that are
+    left out. A long address list or a long header may run onto the lines
+    after it. The block ends at a "Body:" label, at the first line that
+    reads as what the email says, or where a field comes round again: the
+    next email, following one with nothing in it. Inside a copy of the
+    message's own headers, From, To and Subject come round as a matter of
+    course, and those repeats are left out with the rest.
+    """
+    fields: List[Tuple[str, str]] = []
+    left_out: Counter = Counter()
+    raw = False
+    # Inside a "Headers:" block that a "Body:" label ends: up to that line.
+    block_end = 0
+    # What a line that is not a field would carry on: "field", "left out".
+    follows: Optional[str] = None
     index = start
-    last: Optional[str] = None
+    first = ""
     while index < len(lines):
         line = lines[index]
-        label = field_label(line)
-        if label is not None:
-            names.add(label)
-            last = label
+        found = _field_match(line)
+        if found is not None:
+            label, value = found
+            if label in {name for name, _ in fields}:
+                if label in _CORE and not raw:
+                    break
+                left_out[label] += 1
+                follows = "left out"
+            else:
+                fields.append((label, _decoded(value)))
+                follows = "field"
+        elif _body_label(line) is not None:
+            first = _body_label(line) or ""
+            index += 1
+            break
+        elif _left_out_name(line, raw) is not None:
+            name = _left_out_name(line, raw) or ""
+            left_out[name] += 1
+            lower = name.lower()
+            if lower == "headers":
+                block_end = _headers_block_end(lines, index + 1) or 0
+            if (
+                lower == "headers"
+                or lower in _TRANSPORT
+                or name == "X-…"
+                or lower.startswith(_TRANSPORT_PREFIXES)
+            ):
+                raw = True
+            follows = "left out"
+        elif index < block_end:
+            pass
+        elif not line.strip():
+            # A blank line ends what a header could run onto, unless it is
+            # only where one page was joined to the next.
+            joined = (
+                pages is not None and index > 0 and pages[index] != pages[index - 1]
+            )
+            if not joined:
+                follows = None
         elif (
-            last in _LISTS
-            and line.strip()
+            follows == "field"
+            and fields[-1][0] in _LISTS
             and (";" in line or "@" in line or line[:1].isspace())
         ):
+            label, value = fields[-1]
+            fields[-1] = (label, f"{value} {line.strip()}".strip())
+        elif follows == "left out" and _technical(line):
             pass
         else:
             break
         index += 1
-    return index if len(names & _CORE) >= 2 else start
+    return _Header(fields, dict(left_out), index, first)
 
 
-def _fields(lines: Sequence[str]) -> List[Tuple[str, str]]:
-    fields: List[Tuple[str, str]] = []
-    for line in lines:
-        if field_label(line) is not None:
-            fields.append(_field(line))
-        elif fields:
-            label, value = fields[-1]
-            fields[-1] = (label, f"{value} {line.strip()}".strip())
-    return fields
+def _parse(lines: Sequence[str], pages: Sequence[Optional[int]]) -> List[Section]:
+    wrap_width = _wrap_width(lines)
+    sections: List[Section] = []
+    current = Section()
+    body: List[str] = []
+    # Where the lines are: "text" before any email, then an email's "body",
+    # and "after" it once a report field has ended it.
+    state = "text"
+    # Header lines quoted inside a message stay part of it up to here.
+    quoted_until = 0
+
+    def close() -> None:
+        current.paragraphs = _paragraphs(body, wrap_width)
+        order = {name: place for place, name in enumerate(_SHOWN_ORDER)}
+        current.fields.sort(key=lambda item: order.get(item[0], len(order)))
+        if current.fields or current.paragraphs:
+            sections.append(current)
+
+    def trailer(line: str) -> bool:
+        """Whether ``line`` is a field a report prints under an email's body.
+
+        The names of its attachments, and the fields nobody writes in a
+        message (the source file, a hash). Once one has ended the body, the
+        report's other fields count too. "#" does not: it numbers the next.
+        """
+        if not current.is_email or state == "text":
+            return False
+        found = _field_match(line)
+        if found is not None:
+            return found[0] == "Attachments"
+        name = (_left_out_name(line) or "").lower()
+        if not name or name == "#":
+            return False
+        return name in _AFTER_BODY or (state == "after" and name in _REPORT)
+
+    # The report fields met so far in an email's header block, in lower case.
+    heading_fields: Set[str] = set()
+
+    def starts_email(index: int, end: int) -> bool:
+        """Whether the email whose header runs to ``end`` starts at ``index``.
+
+        One of its own fields starts it, or a transport header, or the "#"
+        a report numbers it with. A report field ("Status:") starts it only
+        if this document has shown that field heading an email before, and
+        nothing between it and the email's own fields belongs under the one
+        before: otherwise it is a line of what that one says, and stays.
+        """
+        if state == "text":
+            return True
+        lead: List[str] = []
+        for line in lines[index:end]:
+            found = _field_match(line)
+            if found is not None:
+                if found[0] == "Attachments":
+                    return False
+                break
+            name = (_left_out_name(line) or "").lower()
+            if not name:
+                continue
+            if name not in _REPORT:
+                break
+            if name == "#":
+                return not lead
+            if name in _AFTER_BODY:
+                return False
+            lead.append(name)
+        return len(set(lead)) == len(lead) and set(lead) <= heading_fields
+
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        labelled = field_label(line) is not None or _left_out_name(line) is not None
+        if labelled and index >= quoted_until and trailer(line):
+            found = _field_match(line)
+            if found is not None and not current.value("Attachments"):
+                current.fields.append(found)
+            else:
+                name = _left_out_name(line) or "Attachments"
+                current.left_out[name] = current.left_out.get(name, 0) + 1
+            state = "after"
+            index += 1
+            continue
+        if labelled and index >= quoted_until:
+            header = _read_header(lines, index, pages)
+            if header.is_email and starts_email(index, header.end):
+                last = next((text for text in reversed(body) if text.strip()), "")
+                if state == "body" and _QUOTED.search(last):
+                    quoted_until = header.end
+                else:
+                    heading_fields.update(name.lower() for name in header.left_out)
+                    close()
+                    current = Section(
+                        fields=header.fields,
+                        page=pages[index],
+                        left_out=header.left_out,
+                    )
+                    body = [header.first] if header.first else []
+                    state = "body"
+                    index = header.end
+                    continue
+        if state == "after" and line.strip():
+            # Under a body's last fields: the rest of a wrapped one is left
+            # out with it; anything that reads as words is the body again.
+            if not labelled and _technical(line):
+                index += 1
+                continue
+            state = "body"
+        body.append(line)
+        index += 1
+    close()
+    return sections
 
 
 def parse(text: str) -> List[Section]:
@@ -560,30 +1002,28 @@ def parse(text: str) -> List[Section]:
 
     Lines are joined back into the paragraphs they were wrapped from. Text
     before the first email (a cover page, the mailbox name) is a section of its
-    own.
+    own. Of an email, the sender, recipients, date, subject and attachment
+    names are kept, with what it says; the transport headers and the fields a
+    forensic report prints round it are counted and left out (see
+    :func:`_read_header`).
     """
     lines = clean(text).split("\n")
-    wrap_width = _wrap_width(lines)
-    sections: List[Section] = []
-    body: List[str] = []
-    current = Section()
-    index = 0
-    while index < len(lines):
-        end = _header_end(lines, index) if field_label(lines[index]) else index
-        if end > index:
-            current.paragraphs = _paragraphs(body, wrap_width)
-            if current.fields or current.paragraphs:
-                sections.append(current)
-            current = Section(fields=_fields(lines[index:end]))
-            body = []
-            index = end
-            continue
-        body.append(lines[index])
-        index += 1
-    current.paragraphs = _paragraphs(body, wrap_width)
-    if current.fields or current.paragraphs:
-        sections.append(current)
-    return sections
+    return _parse(lines, [None] * len(lines))
+
+
+def parse_pages(pages: Sequence[str]) -> List[Section]:
+    """As :func:`parse`, for a document's pages: each email knows its page."""
+    lines: List[str] = []
+    numbers: List[Optional[int]] = []
+    for number, page in enumerate(pages, 1):
+        if lines:
+            # As the pages are joined for reading: a blank line between them.
+            lines.append("")
+            numbers.append(number)
+        for line in clean(page).split("\n"):
+            lines.append(line)
+            numbers.append(number)
+    return _parse(lines, numbers)
 
 
 # -- Which language to translate from -----------------------------------------

@@ -19,7 +19,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from ..documents import parse, remove_page_furniture
+from ..documents import parse, parse_pages, remove_page_furniture
 from ..export import side_by_side_docx, text_to_docx, translation_to_docx
 from ..ocr import (
     OCR_EXTENSIONS,
@@ -261,8 +261,9 @@ class TranslateTab:
             ttk.Radiobutton(
                 batch_frame,
                 text=(
-                    "Reading copy: the translation as continuous text, one email at "
-                    "a time"
+                    "Reading copy: the translation as continuous text. Emails are "
+                    "listed, then shown one at a time with only their date, sender, "
+                    "recipients, subject and what they say"
                 ),
                 variable=self.pdf_output_var,
                 value=READING_COPY,
@@ -273,8 +274,9 @@ class TranslateTab:
                 text=(
                     "Side by side suits forensic reports (Cellebrite, AXIOM) and "
                     "chats: every passage stays on its page, where it can be found "
-                    "again. Use the reading copy to read a run of emails or a "
-                    "letter through."
+                    "again. Use the reading copy for exported emails, which come "
+                    "without their transport headers and report fields, or to "
+                    "read a letter through."
                 ),
                 wraplength=620,
                 justify="left",
@@ -442,10 +444,16 @@ class TranslateTab:
         when = f", {_duration(left)} left" if left is not None else ""
         self._set_translate_status(f"Translating passage {done} of {total}{when}…")
 
-    def _translate(self, text: str, removed: List[str]) -> TranslatedDocument:
-        """Translate the foreign paragraphs of ``text``, reporting progress."""
+    def _translate(
+        self, text: str, removed: List[str], pages: Optional[List[str]] = None
+    ) -> TranslatedDocument:
+        """Translate the foreign paragraphs of ``text``, reporting progress.
+
+        With the ``pages`` the text was joined from, each email is given the
+        page it starts on.
+        """
         return translate_document(
-            parse(text),
+            parse_pages(pages) if pages is not None else parse(text),
             forced=self._forced_code(),
             installed=self._installed_from_codes(),
             names=self._language_names(),
@@ -481,14 +489,24 @@ class TranslateTab:
             on_progress=self._progress,
             cancelled=self._cancel_event.is_set,
         )
+        emails = sum(
+            section.is_email for section in parse_pages([p.text for p in pages])
+        )
+        hint = (
+            f" This looks like an export of {emails} emails: written as a "
+            "reading copy, each is shown with only its date, sender, "
+            "recipients, subject and what it says."
+            if emails >= 3
+            else ""
+        )
         if not triage.marked:
-            return False, triage.summary()
+            return False, triage.summary() + hint
         write_pdf(triage, _side_by_side_copy(src))
         src.with_name(f"{src.stem}.en.txt").write_text(
             render_side_by_side(triage), encoding="utf-8"
         )
         side_by_side_docx(triage, _word_copy(src))
-        return True, triage.summary()
+        return True, triage.summary() + hint
 
     def _removed_from(self, text: str) -> List[str]:
         """The page headers and footers left out of ``text`` when it was extracted.
@@ -736,7 +754,7 @@ class TranslateTab:
                     dest = src.with_name(f"{src.stem}.en{src.suffix}")
 
                 self._set_translate_status(f"Translating {src.name}…")
-                document = self._translate(text, removed)
+                document = self._translate(text, removed, pages if is_ocr else None)
                 if not any(piece.translated for piece in document.pieces()):
                     # OCR files already produced .ocr.txt; text files yield nothing.
                     if is_ocr:
