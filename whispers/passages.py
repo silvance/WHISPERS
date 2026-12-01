@@ -493,6 +493,28 @@ def _page_chars(page) -> List[Tuple[str, Optional[Box], float]]:
         textpage.close()
 
 
+def _on_page(obj) -> Box:
+    """Where ``obj`` is in its page's own coordinates.
+
+    A report generator often draws a page, or part of one, as a group with
+    a scale and an offset of its own, and a picture in the group is placed
+    within it. pdfium gives the picture's place within the group; the
+    group's scale and offset, and those of any group that one is in, are
+    applied here. Without them a picture's text was looked for, and marked,
+    in the wrong part of the page.
+    """
+    bounds = getattr(obj, "get_bounds", None) or obj.get_pos
+    left, bottom, right, top = bounds()
+    corners = [(left, bottom), (right, bottom), (right, top), (left, top)]
+    group = getattr(obj, "container", None)
+    while group is not None:
+        matrix = group.get_matrix()
+        corners = [matrix.on_point(x, y) for x, y in corners]
+        group = getattr(group, "container", None)
+    xs, ys = [x for x, _ in corners], [y for _, y in corners]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
 def _pictures(page, width: float, height: float) -> List[Box]:
     """Where the pictures big enough to hold text are, as the page is shown."""
     import pypdfium2.raw as raw
@@ -500,9 +522,8 @@ def _pictures(page, width: float, height: float) -> List[Box]:
     page_box, rotation = _page_box(page), page.get_rotation()
     boxes: List[Box] = []
     for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=4):
-        bounds = getattr(obj, "get_bounds", None) or obj.get_pos
         try:
-            left, bottom, right, top = shown(bounds(), page_box, rotation)
+            left, bottom, right, top = shown(_on_page(obj), page_box, rotation)
         except Exception:  # noqa: BLE001 - a picture pdfium cannot place
             continue
         left, bottom = max(0.0, left), max(0.0, bottom)
