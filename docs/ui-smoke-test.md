@@ -529,9 +529,15 @@ recording containing that person speaking for more than three seconds.
       the list goes to that conversation. `<name>.en.conversations.xlsx`
       opens in Excel with a row for each, telephone numbers keeping their
       `+`. With **Write each conversation on its own as well** ticked, the
-      folder `<name>.en.conversations` holds a PDF and a text listing for each
-      conversation with foreign-language text. A PDF that is not a chat
-      export is written as before.
+      folder `conversations` inside the file's folder holds a PDF and a text
+      listing for each conversation with foreign-language text. A PDF that is
+      not a chat export is written as before.
+- [ ] Where the files go: batch two PDFs from one folder. Each gets a folder
+      of its own beside it, `<name> translation`, holding everything written
+      for it; nothing else is added beside the originals. With **A Word
+      copy**, **A text listing** and **The text as it was read** cleared, a
+      side-by-side run leaves only `<name>.en.pdf` in the folder. The three
+      boxes are remembered after closing and reopening WHISPERS.
 - [ ] The PDF output choice and both conversation boxes are remembered after
       closing and reopening WHISPERS.
 - [ ] Side by side, page geometry: batch a report with landscape pages (wide

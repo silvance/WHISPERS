@@ -401,6 +401,40 @@ def _decoded(value: str) -> str:
         return value
 
 
+# The fields that say who, not what: who something is from, and who it went
+# to. Their values are names and accounts.
+_WHO = frozenset({"From", "To", "Cc", "Bcc", "Reply-To"})
+_WHO_LINE = re.compile(r"^\s*([^:：\n]{1,30}?)\s*[:：]\s*(\S[^\n]*)$")
+# What ends a sentence. A name has none of it.
+_SENTENCE_END = re.compile(r"[。！？!?؟]")
+_NAME_BREAK = re.compile(r"[,;，、；]")
+# A name is short: no more than this many letters outside the Latin alphabet,
+# and this many words. More than that after "From:" is something written.
+_LONGEST_NAME = 24
+_MOST_NAME_WORDS = 8
+
+
+def names_who(text: str) -> bool:
+    """Whether ``text`` is a line that only says who: "From: 20481375 张伟".
+
+    A report prints such a line with every message. What follows the label
+    is an account and a name, and a name put through a translator comes out
+    as something else. Only a line of names counts: with anything that reads
+    as a sentence after the label, it is treated as any other text.
+    """
+    match = _WHO_LINE.match(text)
+    if match is None or _LABELS.get(match.group(1).strip().lower()) not in _WHO:
+        return False
+    value = match.group(2)
+    if _SENTENCE_END.search(value):
+        return False
+    for name in _NAME_BREAK.split(value):
+        letters = sum(1 for ch in name if ch.isalpha() and not ch.isascii())
+        if letters > _LONGEST_NAME or len(name.split()) > _MOST_NAME_WORDS:
+            return False
+    return True
+
+
 def is_field_name(text: str) -> bool:
     """Whether ``text`` alone is the name of a field of an email or a report.
 

@@ -922,19 +922,54 @@ original paragraph under its translation, for checking.
 1. Under **Files**, press **Add files…**, or drop the files on the card.
 2. Under **Write each PDF as**, choose **Side by side** (the default) or
    **Reading copy** (both are described below).
-3. For a report that holds many chats one after another, see
+3. Under **Also write, for each PDF or image**, clear the copies you do not
+   use. See [Where the files go](#where-the-files-go).
+4. For a report that holds many chats one after another, see
    [A chat export with many conversations](#a-chat-export-with-many-conversations)
    for the two boxes that list them and write each on its own.
-4. If the reports hold small pictures that may have text in them (thumbnails
+5. If the reports hold small pictures that may have text in them (thumbnails
    of screenshots, photographed documents), tick **Read the text in every
    picture, small ones too (slower)**. See [Pictures](#pictures).
-5. Press **Translate files**. If files it would write already exist, it asks
+6. Press **Translate files**. If files it would write already exist, it asks
    first: **Yes** replaces them, **No** skips those files, **Cancel** stops.
 
 When a side-by-side batch finishes, **Result** lists what each PDF held: how
 many pages have foreign-language text, and how many passages in which
 language. That is the quickest way to see which files need a linguist. Any
 file that was skipped is listed there too, with the reason.
+
+### Where the files go
+
+Everything written for a PDF or an image goes into a folder of its own beside
+the original, named after it: `report.pdf` gets the folder
+`report translation`. A batch of twenty reports leaves twenty folders beside
+them and nothing else, and each folder can be handed on as it is. A text file
+has one translation, `<name>.en.txt`, which stays beside it.
+
+The translation itself is always written: the side-by-side PDF, or the
+reading copy as text. Three more copies are written unless you clear their
+boxes under **Also write, for each PDF or image**:
+
+| Box | File | What it is for |
+| --- | --- | --- |
+| **A Word copy** | `<name>.en.docx` | The passages as a table for a linguist to work in; for a reading copy, the translation as a Word document. On a long report it is the slowest copy to write. |
+| **A text listing of the passages** | `<name>.en.txt` | Every passage with its English as plain text, for searching. |
+| **The text as it was read, before translation** | `<name>.ocr.txt` | What was read from the file, to check against when a scanned page translates oddly. |
+
+The translation needs none of the three. They are made from what was read,
+and are never read back, so a box you clear means a file that is never
+written. Two exceptions, both on the side of not losing work:
+
+- If the side-by-side PDF cannot be written, the text listing is written
+  whether its box is ticked or not, so the translation is not lost.
+- With **From** on **English (OCR only, no translation)**, the text as it was
+  read is the result, so it is always written.
+
+A file with no foreign-language text gets a folder only if there is something
+to put in it: the text as it was read, when that box is ticked.
+
+Files from a version before this one, written beside the originals, are left
+where they are.
 
 ### Side by side: forensic reports and chats
 
@@ -943,7 +978,8 @@ else where a passage has to be found again. It does not depend on which tool
 made the PDF. It finds each table cell, message and paragraph by where it sits
 on the page, so a timestamp, a sender and a message body are kept apart.
 
-Each PDF gets these files beside it:
+Each PDF gets these files, in its folder (see
+[Where the files go](#where-the-files-go)):
 
 - `<name>.en.pdf`, which opens with a page saying:
   - what the file was (its name and SHA-256);
@@ -961,6 +997,8 @@ Each PDF gets these files beside it:
   original, English), for a linguist to work in.
 - `<name>.en.txt`: the same as plain text, for searching.
 - `<name>.ocr.txt`: all the text extracted from the PDF.
+
+The last three are each written unless you clear their box.
 
 The PDF draws the English in a standard font, so a word the translation left
 in the original script shows as `[?]`; the Word copy shows every character.
@@ -1004,8 +1042,8 @@ PDF, and as a spreadsheet** is ticked unless you clear it. With it:
   conversation starts.
 
 **Write each conversation on its own as well, in a folder beside the PDF**
-is not ticked unless you tick it. With it, the folder `<name>.en.conversations`
-gets:
+is not ticked unless you tick it. With it, a folder named `conversations`,
+inside the file's own folder, gets:
 
 - for each conversation with foreign-language text, a side-by-side PDF and a
   text listing, named by its number and participants
@@ -1035,11 +1073,13 @@ Worth knowing:
 ### Reading copy: emails and letters
 
 **Reading copy** writes the translation as continuous text, which is easier to
-read through. Each PDF or image gets:
+read through. Each PDF or image gets, in its folder:
 
-- `<name>.ocr.txt`: the extracted text, exactly as it came out;
 - `<name>.en.txt`: the translation;
-- `<name>.en.docx`: the translation as a Word document.
+- `<name>.en.docx`: the translation as a Word document, unless you clear
+  **A Word copy**;
+- `<name>.ocr.txt`: the extracted text, exactly as it came out, unless you
+  clear **The text as it was read, before translation**.
 
 Images are always written as a reading copy.
 
@@ -1091,6 +1131,14 @@ A name or phrase in another script inside an English sentence is translated
 where it stands, in square brackets, and the rest of the sentence is not
 touched: "Transfer the money to [Wang Jianguo] tomorrow". The original is
 beside it in every product.
+
+In a side-by-side translation, a line that only says who a message is from or
+to ("From: 20481375" and a nickname) is left as it is written, and is not
+marked. A name put through a translator comes out as something else, and a
+chat report prints that line with every message. Only a line of names counts:
+anything after the label that reads as a sentence is translated like any
+other text. The members named in the box at the start of a conversation are
+still translated with the rest of that box, once for each conversation.
 
 A passage in a language this copy has no pack for is left as it is and marked
 "not translated: no language pack". That includes scripts the tool can name
@@ -1169,18 +1217,18 @@ passage.
 Once the last passage is translated, the copies are written, and the status
 line says which and how far it has got:
 
-1. The text listing (`<name>.en.txt`), which takes a moment. From then on
-   the translation is on disk whatever happens next.
+1. The text listing (`<name>.en.txt`), if its box is ticked, which takes a
+   moment. From then on the translation is on disk whatever happens next.
 2. The side-by-side PDF, with its list of conversations and bookmarks if it
    is a chat export.
 3. The list of conversations as a workbook and, if asked for, each
    conversation on its own.
-4. The Word table.
+4. The Word table, if its box is ticked.
 
 On a report of several thousand pages the PDF and the Word table take a few
 minutes each. Writing 2,000 conversations each on their own took a little over
-a minute in a test. If the PDF cannot be written, Result says so, and the other two
-copies still hold every passage. A Word table of tens of thousands of rows is
+a minute in a test. If the PDF cannot be written, Result says so, and the
+text listing holds every passage: it is written then even with its box clear. A Word table of tens of thousands of rows is
 slow to open in Word; the text listing holds the same passages.
 
 ---
@@ -1204,6 +1252,7 @@ rules out half the possibilities in one look.
 | A chat export was not split into conversations | Its conversations are found by the **Participants:** line of the box each starts with. A report laid out another way is written as one file; say what its box looks like to whoever maintains WHISPERS. |
 | The PDF has a list of conversations but no bookmarks | **System status** shows whether **PDF bookmarks (pypdf)** is in this copy. If it is, Result says why they could not be added. |
 | The side-by-side page is sideways | The page is stored that way in the PDF. The passages are still marked where they are; turn the view in your PDF reader. |
+| Every message of a scanned chat starts with the sender's name, oddly translated | On a scanned page the sender's line and the message can be read as one paragraph, and are then translated together. A report exported with its text (not as pictures of pages) keeps them apart. |
 | Passages marked "no language pack" | This copy cannot translate that language. The passages are marked for a linguist; a build with that pack can translate them. |
 | Translation is taking hours | Expected for dense Chinese or Arabic on an ordinary computer. The status line estimates the time left. English is never sent for translation, so a long English report with a few foreign passages is quick. |
 

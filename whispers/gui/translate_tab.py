@@ -1,8 +1,10 @@
 """The Translate tab: offline foreign->English text translation, with OCR.
 
-Paste text or batch files (translated to ``<name>.en.<ext>`` beside each
-original); images and PDFs are OCR'd first when the OCR engine is bundled, and
-a translated PDF or image also gets a Word copy, ``<name>.en.docx``.
+Paste text or batch files. A text file is translated to ``<name>.en.txt``
+beside it. Images and PDFs are OCR'd first when the OCR engine is bundled, and
+what is written for each goes into a folder of its own beside the original,
+``<name> translation``: the translation, and whichever of a Word copy, a text
+listing and the text as it was read are asked for.
 
 A document is translated paragraph by paragraph (see :mod:`whispers.documents`):
 English is left as it was, running page headers and footers are dropped, and
@@ -99,6 +101,10 @@ class TranslateTab:
         self.keep_original_var = tk.BooleanVar(value=False)
         self.pdf_output_var = tk.StringVar(value=SIDE_BY_SIDE)
         self.read_pictures_var = tk.BooleanVar(value=False)
+        # The copies written for a PDF or image besides the translation itself.
+        self.word_copy_var = tk.BooleanVar(value=True)
+        self.text_listing_var = tk.BooleanVar(value=True)
+        self.extracted_text_var = tk.BooleanVar(value=True)
         # What is made of a chat export that holds many conversations.
         self.list_conversations_var = tk.BooleanVar(value=True)
         self.split_conversations_var = tk.BooleanVar(value=False)
@@ -234,12 +240,12 @@ class TranslateTab:
             justify="left",
             style=Style.MUTED,
         ).pack(anchor="w", pady=(SPACE_SM, 0))
-        batch_help = "Each file is translated to <name>.en.<ext> next to the original."
+        batch_help = "A text file is translated to <name>.en.txt next to it."
         if self._ocr_available:
             batch_help += (
-                " Images and scanned pages are OCR'd first (the extracted text is "
-                "also saved as <name>.ocr.txt), and their translation is also saved "
-                "as a Word document, <name>.en.docx."
+                " What is written for a PDF or an image goes into a folder of its "
+                'own beside the original, named "<name> translation". Images and '
+                "scanned pages are read with OCR first."
             )
         ttk.Label(
             batch_frame,
@@ -286,6 +292,37 @@ class TranslateTab:
                 justify="left",
                 style=Style.META,
             ).pack(anchor="w")
+            ttk.Label(
+                batch_frame,
+                text="Also write, for each PDF or image",
+                style=Style.FIELD_LABEL,
+            ).pack(anchor="w", pady=(SPACE_SM, 0))
+            for text, variable in (
+                ("A Word copy (<name>.en.docx)", self.word_copy_var),
+                (
+                    "A text listing of the passages (<name>.en.txt)",
+                    self.text_listing_var,
+                ),
+                (
+                    "The text as it was read, before translation (<name>.ocr.txt)",
+                    self.extracted_text_var,
+                ),
+            ):
+                ttk.Checkbutton(
+                    batch_frame, text=text, variable=variable, style=Style.CHECK
+                ).pack(anchor="w")
+            ttk.Label(
+                batch_frame,
+                text=(
+                    "The translation needs none of these: clear the ones you do "
+                    "not use. A reading copy is always written as text. With "
+                    "From on English (OCR only), the text as it was read is the "
+                    "result, so it is always written."
+                ),
+                wraplength=620,
+                justify="left",
+                style=Style.META,
+            ).pack(anchor="w")
             ttk.Checkbutton(
                 batch_frame,
                 text=(
@@ -314,9 +351,9 @@ class TranslateTab:
                     "(<name>.en.conversations.xlsx is the same list, to sort and "
                     "filter). On its own, each conversation with "
                     "foreign-language text gets a side-by-side PDF and a text "
-                    "listing, named by its number and participants, in the "
-                    "folder <name>.en.conversations. A file with no such boxes "
-                    "is written as usual."
+                    "listing, named by its number and participants, in a "
+                    "folder named conversations. A file with no such boxes is "
+                    "written as usual."
                 ),
                 wraplength=620,
                 justify="left",
@@ -516,10 +553,9 @@ class TranslateTab:
             progress=self._set_translate_status,
             cancelled=self._cancel_event.is_set,
         )
-        # The extracted text as it came, even if none of it can be translated.
-        src.with_name(f"{src.stem}.ocr.txt").write_text(
-            "\n\n".join(reading_pages(pages)), encoding="utf-8"
-        )
+        if self._writes_extracted():
+            # The text as it was read, even if none of it can be translated.
+            _write(_extracted_copy(src), "\n\n".join(reading_pages(pages)))
         self._set_translate_status(f"Translating {src.name}…")
         triage = translate_pages(
             src,
@@ -545,14 +581,17 @@ class TranslateTab:
         found = conversations.find(pages, src) if listing or splitting else []
         if found:
             conversations.assign(triage, found)
-        # The text listing first: it takes a moment, and with it on disk the
-        # translation is kept whatever happens to the copies that take longer.
-        src.with_name(f"{src.stem}.en.txt").write_text(
-            render_side_by_side(triage), encoding="utf-8"
-        )
+        folder = _folder_of(src)
+        folder.mkdir(parents=True, exist_ok=True)
+        with_word = bool(self.word_copy_var.get())
+        with_text = bool(self.text_listing_var.get())
+        if with_text:
+            # The text listing first: it takes a moment, and with it on disk the
+            # translation is kept whatever happens to the copies that take longer.
+            _write(_text_copy(src), render_side_by_side(triage))
         copy = _side_by_side_copy(src)
         self._set_translate_status(f"Writing {copy.name}…")
-        written = f" Written to {copy.name}."
+        written = f' Written to {copy.name}, in the folder "{folder.name}".'
         # Bookmarks, and rows of the list that lead to their conversations.
         marking = bool(found) and listing and bookmarks.available()
         try:
@@ -580,9 +619,15 @@ class TranslateTab:
             copy.unlink(missing_ok=True)
             triage.placed = {}
             marking = False
+            if not with_text:
+                # Asked for or not: the translation is not lost with the PDF.
+                _write(_text_copy(src), render_side_by_side(triage))
+            kept = _text_copy(src).name
+            if with_word:
+                kept += f" and {_word_copy(src).name}"
             written = (
                 f" {copy.name} could not be written ({friendly_error(exc)}). "
-                f"Every passage is in {src.stem}.en.txt and {_word_copy(src).name}."
+                f'Every passage is in {kept}, in the folder "{folder.name}".'
             )
         if found:
             written += self._write_conversations(
@@ -593,13 +638,14 @@ class TranslateTab:
                 " No conversations were found in it to write on their own: "
                 "nothing in it starts with a line naming the participants."
             )
-        self._set_translate_status(f"Writing {_word_copy(src).name}…")
-        side_by_side_docx(
-            triage,
-            _word_copy(src),
-            progress=self._set_translate_status,
-            cancelled=self._cancel_event.is_set,
-        )
+        if with_word:
+            self._set_translate_status(f"Writing {_word_copy(src).name}…")
+            side_by_side_docx(
+                triage,
+                _word_copy(src),
+                progress=self._set_translate_status,
+                cancelled=self._cancel_event.is_set,
+            )
         return True, triage.summary() + hint + written
 
     def _write_conversations(
@@ -745,6 +791,9 @@ class TranslateTab:
             "keep_original": bool(self.keep_original_var.get()),
             "pdf_output": self.pdf_output_var.get(),
             "read_pictures": bool(self.read_pictures_var.get()),
+            "word_copy": bool(self.word_copy_var.get()),
+            "text_listing": bool(self.text_listing_var.get()),
+            "extracted_text": bool(self.extracted_text_var.get()),
             "list_conversations": bool(self.list_conversations_var.get()),
             "split_conversations": bool(self.split_conversations_var.get()),
         }
@@ -755,6 +804,9 @@ class TranslateTab:
         if output in (SIDE_BY_SIDE, READING_COPY):
             self.pdf_output_var.set(str(output))
         self.read_pictures_var.set(bool(data.get("read_pictures", False)))
+        self.word_copy_var.set(bool(data.get("word_copy", True)))
+        self.text_listing_var.set(bool(data.get("text_listing", True)))
+        self.extracted_text_var.set(bool(data.get("extracted_text", True)))
         self.list_conversations_var.set(bool(data.get("list_conversations", True)))
         self.split_conversations_var.set(bool(data.get("split_conversations", False)))
 
@@ -765,11 +817,22 @@ class TranslateTab:
             and self.pdf_output_var.get() == SIDE_BY_SIDE
         )
 
+    def _writes_extracted(self) -> bool:
+        """Whether the text read from a PDF or image is saved as it came.
+
+        Always with From on English: there is nothing to translate then, and
+        the text itself is what was asked for.
+        """
+        return bool(self.extracted_text_var.get()) or self._selected_from_code() == "en"
+
     def _outputs_of(self, src: Path) -> List[Path]:
         """What translating ``src`` would write, as this page is set."""
         return _outputs(
             src,
             self._writes_side_by_side(src),
+            word=bool(self.word_copy_var.get()),
+            text=bool(self.text_listing_var.get()),
+            extracted=self._writes_extracted(),
             listing=bool(self.list_conversations_var.get()),
             splitting=bool(self.split_conversations_var.get()),
         )
@@ -863,7 +926,8 @@ class TranslateTab:
                     continue
                 if self._writes_side_by_side(src):
                     wrote, summary = self._side_by_side(src)
-                    extracted_count += 1
+                    if self._writes_extracted():
+                        extracted_count += 1
                     if wrote:
                         translated_count += 1
                     found.append(f"{src.name}: {summary}")
@@ -871,6 +935,7 @@ class TranslateTab:
                     continue
                 # Get the foreign text: read text files directly, OCR images/PDFs.
                 is_ocr = is_ocr_file(src)
+                extracting = is_ocr and self._writes_extracted()
                 removed: List[str] = []
                 if is_ocr:
                     self._set_translate_status(f"Reading {src.name} (OCR)…")
@@ -881,14 +946,14 @@ class TranslateTab:
                         progress=self._set_translate_status,
                         cancelled=self._cancel_event.is_set,
                     )
-                    # Always keep the extracted text as it came, page headers
-                    # and all, even if none of it can be translated.
-                    ocr_dest = src.with_name(f"{src.stem}.ocr.txt")
-                    ocr_dest.write_text("\n\n".join(pages), encoding="utf-8")
-                    extracted_count += 1
+                    if extracting:
+                        # The text as it came, page headers and all, even if
+                        # none of it can be translated.
+                        _write(_extracted_copy(src), "\n\n".join(pages))
+                        extracted_count += 1
                     pages, removed = remove_page_furniture(pages)
                     text = "\n\n".join(pages)
-                    dest = src.with_name(f"{src.stem}.en.txt")
+                    dest = _text_copy(src)
                 else:
                     try:
                         text = read_text(src)
@@ -902,8 +967,9 @@ class TranslateTab:
                 self._set_translate_status(f"Translating {src.name}…")
                 document = self._translate(text, removed, pages if is_ocr else None)
                 if not any(piece.translated for piece in document.pieces()):
-                    # OCR files already produced .ocr.txt; text files yield nothing.
-                    if is_ocr:
+                    # With the text as it was read saved, that is what there
+                    # is; otherwise nothing was written for this file.
+                    if extracting:
                         self._set_translate_status(
                             f"{src.name}: extracted text only (no foreign language "
                             "to translate)."
@@ -914,10 +980,8 @@ class TranslateTab:
                     self._set_translate_progress((index + 1) / total)
                     continue
                 originals = self.keep_original_var.get()
-                dest.write_text(
-                    document.render_text(originals=originals), encoding="utf-8"
-                )
-                if is_ocr:
+                _write(dest, document.render_text(originals=originals))
+                if is_ocr and self.word_copy_var.get():
                     try:
                         translation_to_docx(
                             document,
@@ -1095,39 +1159,87 @@ def _outputs(
     src: Path,
     side_by_side: bool = False,
     *,
+    word: bool = True,
+    text: bool = True,
+    extracted: bool = True,
     listing: bool = False,
     splitting: bool = False,
 ) -> List[Path]:
-    """The files translating ``src`` writes beside it.
+    """The files translating ``src`` writes.
 
-    ``listing`` and ``splitting`` are what is made of a side-by-side PDF's
-    conversations, should it hold any: the list, and the folder of each on
-    its own.
+    For a PDF or an image they depend on what was asked for: a Word copy
+    (``word``), a text listing beside a side-by-side PDF (``text``), the
+    text as it was read (``extracted``), and what is made of a chat export's
+    conversations (``listing``, ``splitting``).
     """
-    if is_ocr_file(src):
-        out = [
-            src.with_name(f"{src.stem}.ocr.txt"),
-            src.with_name(f"{src.stem}.en.txt"),
-            _word_copy(src),
-        ]
-        if side_by_side:
-            out.append(_side_by_side_copy(src))
-            if listing:
-                out.append(_conversations_list(src))
-            if splitting:
-                out.append(_conversations_folder(src))
-        return out
-    return [src.with_name(f"{src.stem}.en{src.suffix}")]
+    if not is_ocr_file(src):
+        return [src.with_name(f"{src.stem}.en{src.suffix}")]
+    out: List[Path] = []
+    if extracted:
+        out.append(_extracted_copy(src))
+    if word:
+        out.append(_word_copy(src))
+    if not side_by_side:
+        # The reading copy itself is text.
+        return out + [_text_copy(src)]
+    out.append(_side_by_side_copy(src))
+    if text:
+        out.append(_text_copy(src))
+    if listing:
+        out.append(_conversations_list(src))
+    if splitting:
+        out.append(_conversations_folder(src))
+    return out
+
+
+def _folder_of(src: Path) -> Path:
+    """The folder that everything written for the PDF or image ``src`` goes in.
+
+    Beside the original and named after it. A batch of reports then leaves
+    one folder for each beside them, where it used to leave four files or
+    more, and each folder can be handed on as it is.
+    """
+    return src.with_name(f"{src.stem} translation")
+
+
+def _write(path: Path, text: str) -> None:
+    """Write ``text`` to ``path``, making the folder it goes in if need be."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _extracted_copy(src: Path) -> Path:
+    """Where the text read from a PDF or image is saved as it came."""
+    return _folder_of(src) / f"{src.stem}.ocr.txt"
+
+
+def _text_copy(src: Path) -> Path:
+    """Where the translation of a PDF or image is written as text."""
+    return _folder_of(src) / f"{src.stem}.en.txt"
+
+
+def _side_by_side_copy(src: Path) -> Path:
+    """Where the side-by-side translation of a PDF is written."""
+    return _folder_of(src) / f"{src.stem}.en.pdf"
+
+
+def _word_copy(src: Path) -> Path:
+    """Where the Word copy of a translated PDF or image is written."""
+    return _folder_of(src) / f"{src.stem}.en.docx"
 
 
 def _conversations_list(src: Path) -> Path:
     """Where the list of a chat export's conversations is written."""
-    return src.with_name(f"{src.stem}.en.conversations.xlsx")
+    return _folder_of(src) / f"{src.stem}.en.conversations.xlsx"
 
 
 def _conversations_folder(src: Path) -> Path:
-    """Where each conversation of a chat export is written on its own."""
-    return src.with_name(f"{src.stem}.en.conversations")
+    """Where each conversation of a chat export is written on its own.
+
+    A short name: it is inside a folder already named after the file, and
+    the files in it have long names of their own.
+    """
+    return _folder_of(src) / "conversations"
 
 
 def _size(count: int) -> str:
@@ -1137,16 +1249,6 @@ def _size(count: int) -> str:
     if count < 1024**3:
         return f"{round(count / 1024**2)} MB"
     return f"{count / 1024**3:.1f} GB"
-
-
-def _side_by_side_copy(src: Path) -> Path:
-    """Where the side-by-side translation of a PDF is written."""
-    return src.with_name(f"{src.stem}.en.pdf")
-
-
-def _word_copy(src: Path) -> Path:
-    """Where the Word copy of a translated PDF or image is written."""
-    return src.with_name(f"{src.stem}.en.docx")
 
 
 def _duration(seconds: Optional[float]) -> str:

@@ -24,10 +24,17 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
-from .documents import clean, dominant_script, is_field_name, join_wrapped
+from .documents import (
+    clean,
+    dominant_script,
+    is_field_name,
+    join_wrapped,
+    names_who,
+)
 from .transcription import CancelCallback, CancelledError, ProgressCallback
 
 PathLike = Union[str, Path]
@@ -72,6 +79,10 @@ class Passage:
     # and punctuation.
     script: Optional[str]
     size: float = 10.0
+    # A line that only says who a message is from or to (see
+    # whispers.documents.names_who): a name and an account, not something
+    # to translate.
+    who: bool = False
 
 
 @dataclass
@@ -110,6 +121,10 @@ class _Segment:
     @property
     def script(self) -> Optional[str]:
         return dominant_script(self.text)
+
+    @cached_property
+    def who(self) -> bool:
+        return names_who(self.text)
 
 
 def _union(a: Box, b: Box) -> Box:
@@ -422,6 +437,12 @@ class _Block:
         top = self.segments[-1].box[3]
         if any(segment.box[3] <= height < top for height in breaks):
             return False
+        if self.segments[0].who or segment.who:
+            # A line that says who a message is from is not part of what it
+            # says. With an account number and a name in Chinese, the line
+            # reads as Chinese, and joined to the message under it the two
+            # were translated as one: every message began with its sender.
+            return False
         script = segment.script
         if script is not None and script != self.script:
             return False
@@ -466,7 +487,14 @@ def group(
         for segment in block.segments:
             text = join_wrapped(text, segment.text) if text else segment.text
         passages.append(
-            Passage(page, text, block.box, dominant_script(text), block.size)
+            Passage(
+                page,
+                text,
+                block.box,
+                dominant_script(text),
+                block.size,
+                who=block.segments[0].who,
+            )
         )
     passages.sort(key=lambda p: (-round(p.box[3]), p.box[0]))
     return passages

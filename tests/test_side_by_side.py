@@ -449,3 +449,45 @@ def test_every_product_says_what_it_cannot_see(report_pdf, tmp_path):
     assert "Finding no foreign-language text does not show" in summary.replace(
         "\r\n", " "
     )
+
+
+def test_a_line_that_only_says_who_is_not_translated(tmp_path):
+    from whispers.passages import PageText, Passage
+
+    source = tmp_path / "chat.pdf"
+    source.write_bytes(b"%PDF-1.4 stand-in")
+    sender = "From: 20481375 山间明月清风"
+    said = "你把地址发给我，我让司机过去接你。"
+    page = PageText(
+        0,
+        612,
+        792,
+        f"{sender}\n{said}",
+        [
+            Passage(0, sender, (66, 692, 200, 700), "han", 8, who=True),
+            Passage(0, said, (66, 678, 300, 690), "han"),
+        ],
+    )
+    asked = []
+
+    class Recording(Fake):
+        def translate(self, text):
+            asked.append(text)
+            return "Send me the address."
+
+    triage = translate_pages(
+        source,
+        [page],
+        forced="zh",
+        installed={"zh"},
+        names={"zh": "Chinese"},
+        translator_for=Recording,
+        software=SOFTWARE,
+    )
+    # Only what was said is marked: the sender's name never reaches the
+    # translator, so no message comes out starting with what it made of it.
+    assert asked == [said]
+    (marked,) = triage.marked[0]
+    assert (marked.number, marked.passage.text) == (1, said)
+    assert marked.piece.text == "Send me the address."
+    assert triage.summary().endswith("Translated 1 passage(s) of Chinese.")

@@ -262,3 +262,45 @@ def test_a_page_of_ordinary_text_is_not_taken_for_a_table():
         _cell("Bring the documents with you.", 72, 676),
     ]
     assert not _Table().find(page)
+
+
+# -- Lines that only say who ---------------------------------------------------
+
+NICKNAME = "From: 20481375 山间明月清风"
+SAID = "你把地址发给我，我让司机过去接你。"
+
+
+def test_a_sender_line_is_kept_apart_from_the_message_under_it():
+    # An account number and a name in Chinese: the line reads as Chinese,
+    # like the message, and sits right above it, aligned.
+    lines = [_cell(NICKNAME, 66, 700, size=8), _cell(SAID, 66, 690, size=10)]
+    assert lines[0].script == lines[1].script == "han"
+    sender, said = group(lines, 0)
+    assert (sender.text, sender.who) == (NICKNAME, True)
+    assert (said.text, said.who) == (SAID, False)
+
+
+def test_a_message_that_wraps_is_still_put_back_together_under_its_sender():
+    lines = [
+        _cell(NICKNAME, 66, 700, size=8),
+        _cell(
+            "明天上午九点在老地方见面，请把那份文件带上，不要告诉任何人",
+            66,
+            690,
+            size=10,
+        ),
+        _cell("。下周再联系。", 66, 678, size=10),
+    ]
+    sender, said = group(lines, 0)
+    assert sender.who and sender.text == NICKNAME
+    assert said.text.endswith("不要告诉任何人。下周再联系。") and not said.who
+
+
+def test_a_message_is_not_joined_to_the_sender_line_of_the_next():
+    lines = [
+        _cell(SAID, 66, 700, size=10),
+        _cell("To: 71930264 夜雨声烦的小伙伴", 66, 689, size=8),
+    ]
+    said, to = group(lines, 0)
+    assert (said.text, said.who) == (SAID, False)
+    assert to.who
