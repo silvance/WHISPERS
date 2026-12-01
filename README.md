@@ -663,6 +663,31 @@ validation harness (below) before relying on a threshold.
 on and its SHA-256; speaker profiles and comparisons are only valid between
 builds that share that exact model.
 
+**Windows Setup.** The Windows build also makes **`WHISPERS-Setup.exe`**
+(artifact `whispers-windows-x86_64-setup`, and attached to a release), from the
+same folder:
+
+- it installs for the whole machine, in `C:\Program Files\WHISPERS`, with a
+  Start menu entry, so Windows search finds it. It asks for an administrator;
+- run again in a newer build, it **updates the installed copy in place**: the
+  program and its models are removed and written afresh, so nothing of the
+  older build is left to be loaded by mistake;
+- each user's settings, speaker profiles and comparison records are in their
+  own `%APPDATA%\WHISPERS`, and Setup never touches them, updating or removing;
+- it will not replace or remove the program while it is open;
+- it checks the installed files against the build's inventory
+  (`WHISPERS.exe --verify`) and says so if they do not match;
+- it holds everything it installs and fetches nothing. A build over about
+  1.8 GB comes as Setup with `WHISPERS-Setup-N.bin` files beside it, each under
+  the 2 GB a release asset can be; keep them in one folder.
+
+Setup is **not signed**: Windows shows "Windows protected your PC" until an
+organisation's certificate is added to the build. The workflow installs,
+updates and uninstalls each Setup it builds, on its Windows runner, before
+uploading it (`packaging/installer/test-install.ps1`). Setup is made with
+[Inno Setup](https://jrsoftware.org/isinfo.php) from
+`packaging/installer/whispers.iss`.
+
 **Getting a large bundle (bypassing the 2 GB release cap).** Every run already
 uploads the full per-OS bundle as an **Actions artifact** (`dist/WHISPERS`), and
 artifacts are **not** subject to the 2 GB per-file limit that Release assets are —

@@ -46,6 +46,7 @@
 
 import importlib.util
 import os
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, copy_metadata
@@ -80,6 +81,19 @@ TKDND = importlib.util.find_spec("tkinterdnd2") is not None
 
 datas = []
 binaries = []
+
+# The program's icon: in the executable, which is what Explorer, the Start
+# menu and the list of installed programs show, and beside the code, for the
+# window to take (whispers.winapp).
+ICON = REPO_ROOT / "whispers" / "gui" / "whispers.ico"
+datas.append((str(ICON), "whispers/gui"))
+
+# The name and version Windows shows for the executable, where the build
+# wrote them (packaging/version_info.py). Windows only.
+VERSION_FILE = REPO_ROOT / "build" / "version_info.txt"
+EXE_VERSION = (
+    str(VERSION_FILE) if sys.platform == "win32" and VERSION_FILE.is_file() else None
+)
 # The character sets that tell Simplified from Traditional Chinese
 # (whispers.documents.han_variant) are looked up by name at run time.
 hiddenimports = ["encodings.gb2312", "encodings.big5", "_codecs_cn", "_codecs_tw"]
@@ -298,6 +312,8 @@ exe = EXE(
     upx=False,
     console=False,
     disable_windowed_traceback=False,
+    icon=str(ICON),
+    version=EXE_VERSION,
 )
 
 coll = COLLECT(

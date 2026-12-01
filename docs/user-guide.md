@@ -41,12 +41,53 @@ background and follows the order you would actually work in.
 
 ## 1. Before you start
 
+### Installing on Windows
+
+WHISPERS comes as **WHISPERS-Setup.exe**. A build with the large models also
+has files named `WHISPERS-Setup-1.bin`, `WHISPERS-Setup-2.bin` and so on:
+keep them all in one folder with Setup, or Setup will ask for them.
+
+1. Run **WHISPERS-Setup.exe**. It needs an administrator, because it installs
+   for everyone who uses the machine, in `C:\Program Files\WHISPERS`.
+2. Windows may show **Windows protected your PC**, because Setup is not
+   signed. On a machine you administer, **More info** then **Run anyway**
+   continues. On a managed machine, give Setup to whoever installs software
+   there.
+3. When Setup has copied the files it checks them against the list the build
+   made, and says so if any is missing or changed. A copy damaged on its way
+   to the machine is the usual cause: copy the Setup files again and run it
+   again.
+
+After that WHISPERS is in the Start menu, and typing its name in Windows
+search finds it. Setup fetches nothing: it works with no network.
+
+**Updating.** Run the newer **WHISPERS-Setup.exe**. It replaces the installed
+copy: there is nothing to delete or extract first. Its last page before it
+starts names the build it installs and the one it replaces. Close WHISPERS
+first; Setup will not replace it while it is open, so a job that is running
+is never cut off.
+
+**What an update keeps.** Your settings, speaker profiles, operation profiles
+and comparison records are not in the program's folder. They are in your own
+`AppData\Roaming\WHISPERS` folder, and Setup never touches them, when
+updating or when removing the program.
+
+**Removing it.** **Settings → Apps → Installed apps → WHISPERS → Uninstall**.
+The program and its models go; what is in `AppData\Roaming\WHISPERS` stays.
+
+There is also a copy that needs no installing: a folder to extract and run
+`WHISPERS.exe` from, on Windows or Linux. Use that where nothing can be
+installed.
+
 ### Checking the copy you have
 
-Do this once, on the machine that will run it, before anything else. A bundle
-damaged in transit fails in confusing ways, and it is worth ruling out first.
+Setup does this check for an installed copy. For a copy extracted from an
+archive, do it once, on the machine that will run it, before anything else. A
+bundle damaged in transit fails in confusing ways, and it is worth ruling out
+first.
 
-Open a terminal in the extracted folder and run:
+Open a terminal in the program's folder (`C:\Program Files\WHISPERS` for an
+installed copy) and run:
 
 ```
 WHISPERS.exe --verify
@@ -1246,6 +1287,8 @@ rules out half the possibilities in one look.
 | A model is not in this build | **System status** lists the ones that are. Pick one of those. |
 | It looks like it has frozen | Look for a dialog waiting for an answer — including on your other monitor. |
 | Odd failures, files that will not open | Run `WHISPERS.exe --verify`. A bundle damaged in transit fails differently every run. |
+| Setup says WHISPERS is running | Close WHISPERS, wait for any job in it to finish first, then continue. Setup does not replace or remove the program while it is open. |
+| Setup asks for a disk or a `.bin` file | The `WHISPERS-Setup-N.bin` files must be in the same folder as `WHISPERS-Setup.exe`. Copy them all across and run Setup again. |
 | A scanned page translates as nonsense | Choose its language under **From** on the Translate page and run it again. |
 | A chat you know has Spanish (or another Latin-letter language) shows little or none | Choose that language under **From** and run it again. Short messages are only caught once the tool knows to look for the language. |
 | The first page says pictures were not read | Tick **Read the text in every picture, small ones too (slower)** and run it again, or open those pages in the original. |

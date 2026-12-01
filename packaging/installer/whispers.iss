@@ -1,0 +1,182 @@
+; WHISPERS Setup (Inno Setup 6.3 or later).
+;
+; Makes WHISPERS-Setup.exe from the folder PyInstaller built. The release
+; workflow runs it:
+;
+;   ISCC /DAppVersion=1.0.0 /DVersionQuad=1.0.0.0 /DBuildId=123-1 ^
+;        /DSourceDir=C:\...\dist\WHISPERS /DOutputDir=C:\...\dist\installer ^
+;        [/DSpan] packaging\installer\whispers.iss
+;
+; What Setup does:
+;   - installs for the whole machine, in Program Files (it asks for an
+;     administrator), with a Start menu entry, so Windows search finds it;
+;   - run again in a newer build, replaces the copy that is there: the program
+;     and its models are removed and written afresh, so nothing of the older
+;     build is left to be loaded by mistake;
+;   - leaves each user's settings, speaker profiles and comparison records
+;     alone. They are in %APPDATA%\WHISPERS, never in the program's folder;
+;   - will not replace or remove the program while it is open (AppMutex; the
+;     program holds the names, see whispers/winapp.py);
+;   - checks the installed files against the build's own inventory
+;     (WHISPERS.exe --verify) and says so if they do not match.
+;
+; Nothing is fetched: Setup holds everything it installs.
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+#ifndef VersionQuad
+  #define VersionQuad "0.0.0.0"
+#endif
+#ifndef BuildId
+  #define BuildId "unidentified"
+#endif
+#ifndef SourceDir
+  #define SourceDir "..\..\dist\WHISPERS"
+#endif
+#ifndef OutputDir
+  #define OutputDir "..\..\dist\installer"
+#endif
+
+[Setup]
+; NEVER change AppId. It is how a newer Setup finds the copy to replace; with
+; another, the two would be installed side by side as different programs.
+AppId={{8B2F6C1E-5D47-4A39-9E0B-7C3D1F4A6B25}
+AppName=WHISPERS
+AppVersion={#AppVersion} (build {#BuildId})
+AppVerName=WHISPERS {#AppVersion}
+VersionInfoVersion={#VersionQuad}
+VersionInfoProductName=WHISPERS
+VersionInfoDescription=WHISPERS Setup
+DefaultDirName={autopf}\WHISPERS
+DisableDirPage=yes
+UsePreviousAppDir=yes
+DisableProgramGroupPage=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+AppMutex=WHISPERS.Running,Global\WHISPERS.Running
+CloseApplications=no
+OutputDir={#OutputDir}
+OutputBaseFilename=WHISPERS-Setup
+SetupIconFile=..\..\whispers\gui\whispers.ico
+UninstallDisplayIcon={app}\WHISPERS.exe
+UninstallDisplayName=WHISPERS
+WizardStyle=modern
+; The program's own code packs to a fraction of its size. The models do not
+; (they are numbers, already dense), and are stored as they are: see [Files].
+Compression=lzma2/fast
+SolidCompression=no
+SetupLogging=yes
+#ifdef Span
+; A build with the large models is more than one file can hold. Setup then
+; comes as WHISPERS-Setup.exe with WHISPERS-Setup-1.bin, -2.bin and so on,
+; which are kept in one folder. Each stays under what a release can carry.
+DiskSpanning=yes
+DiskSliceSize=1900000000
+#endif
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a &desktop shortcut"; Flags: unchecked
+
+[InstallDelete]
+; What an older build put here and this one may not: a library that was since
+; dropped would still be loaded, and a model that was since replaced would
+; still be offered. These three folders are only ever Setup's own.
+Type: filesandordirs; Name: "{app}\_internal"
+Type: filesandordirs; Name: "{app}\whispers_assets"
+Type: filesandordirs; Name: "{app}\licenses"
+
+[Files]
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\whispers_assets\*,\whispers_assets"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SourceDir}\whispers_assets\*"; DestDir: "{app}\whispers_assets"; Flags: recursesubdirs createallsubdirs ignoreversion nocompression
+
+[Icons]
+Name: "{autoprograms}\WHISPERS"; Filename: "{app}\WHISPERS.exe"
+Name: "{autodesktop}\WHISPERS"; Filename: "{app}\WHISPERS.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\WHISPERS.exe"; Description: "Start WHISPERS"; Flags: nowait postinstall skipifsilent
+
+[Code]
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8B2F6C1E-5D47-4A39-9E0B-7C3D1F4A6B25}_is1';
+
+{ The version of the copy installed now, as Windows lists it; '' if none. }
+function InstalledVersion(): String;
+begin
+  Result := '';
+  if not RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', Result) then
+    Result := '';
+end;
+
+{ What Setup is about to do, on its last page before it starts. }
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo,
+  MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+var
+  Was: String;
+begin
+  Result := 'Installs:' + NewLine + Space +
+    'WHISPERS {#AppVersion} (build {#BuildId})' + NewLine;
+  Was := InstalledVersion();
+  if Was <> '' then
+    Result := Result + NewLine + 'Replaces the copy installed now:' + NewLine +
+      Space + 'WHISPERS ' + Was + NewLine + NewLine +
+      'Settings, speaker profiles and comparison records are kept.' + NewLine;
+  Result := Result + NewLine + MemoDirInfo;
+  if MemoTasksInfo <> '' then
+    Result := Result + NewLine + NewLine + MemoTasksInfo;
+end;
+
+{ Check what was installed against the inventory the build shipped with it.
+  A copy damaged on its way to this machine is found here, not at whichever
+  file the program happens to reach first. }
+procedure CheckInstalledFiles();
+var
+  Code: Integer;
+  Exe, Folder, Report: String;
+begin
+  Exe := ExpandConstant('{app}\WHISPERS.exe');
+  WizardForm.StatusLabel.Caption := 'Checking the installed files...';
+  WizardForm.FilenameLabel.Caption := '';
+  if not Exec(Exe, '--verify', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Code := -1;
+  Log('WHISPERS.exe --verify returned ' + IntToStr(Code));
+  if Code = 0 then
+    exit;
+  { Run it once more to keep what it says: the program has no window to
+    say it in. }
+  Folder := ExpandConstant('{commonappdata}\WHISPERS');
+  Report := Folder + '\install-check.txt';
+  ForceDirectories(Folder);
+  Exec(ExpandConstant('{cmd}'),
+    '/C "start "" /wait /b "' + Exe + '" --verify > "' + Report + '" 2>&1"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+  SuppressibleMsgBox(
+    'WHISPERS was installed, but the installed files did not pass their check.' + #13#10 + #13#10 +
+    'A copy damaged on its way here (on removable media, for example) is the ' +
+    'usual cause. Copy the Setup files again and run Setup again.' + #13#10 + #13#10 +
+    'What the check found is in:' + #13#10 + Report,
+    mbError, MB_OK, IDOK);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    CheckInstalledFiles();
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+    SuppressibleMsgBox(
+      'WHISPERS was removed.' + #13#10 + #13#10 +
+      'Settings, speaker profiles and comparison records were kept. They are ' +
+      'in each user''s AppData\Roaming\WHISPERS folder and are not removed ' +
+      'with the program.',
+      mbInformation, MB_OK, IDOK);
+end;

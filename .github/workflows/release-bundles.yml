@@ -229,6 +229,14 @@ jobs:
           python packaging/build_manifest.py
           --build-id "${{ github.run_id }}-${{ github.run_attempt }}"
           --commit "${{ github.sha }}"
+      # The name and version Windows shows for WHISPERS.exe: in its Properties,
+      # in Task Manager and in the list of installed programs. The spec picks
+      # the file up where this leaves it.
+      - name: Write the executable's version details (Windows)
+        if: runner.os == 'Windows'
+        run: >-
+          python packaging/version_info.py build/version_info.txt
+          --build-id "${{ github.run_id }}-${{ github.run_attempt }}"
       - name: Build bundle
         run: pyinstaller --noconfirm packaging/whispers.spec
       # The guide has to travel with the tool. An air-gapped machine cannot be
@@ -276,6 +284,51 @@ jobs:
           path: dist/WHISPERS
           if-no-files-found: error
           retention-days: 14
+
+      # --- Windows Setup -----------------------------------------------------
+      # The same folder as a program Windows installs: in Program Files, with a
+      # Start menu entry, replaced in place by running a newer Setup over it
+      # (see packaging/installer/whispers.iss). Setup holds everything it
+      # installs and fetches nothing, as the folder does not.
+      - name: Build Setup (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install --no-progress -y innosetup }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup was not found at $iscc." }
+          $version = python -c "from whispers.version import __version__; print(__version__)"
+          $quad = python -c "import sys; sys.path.insert(0, 'packaging'); import version_info as v; print('.'.join(str(n) for n in v.numbered(v.__version__)))"
+          $bytes = (Get-ChildItem dist/WHISPERS -Recurse -File -Force | Measure-Object Length -Sum).Sum
+          $defines = @(
+            "/DAppVersion=$version",
+            "/DVersionQuad=$quad",
+            "/DBuildId=${{ github.run_id }}-${{ github.run_attempt }}",
+            "/DSourceDir=$PWD\dist\WHISPERS",
+            "/DOutputDir=$PWD\dist\installer"
+          )
+          # More than one file can hold: Setup then comes with .bin files
+          # beside it, each under what a release can carry.
+          if ($bytes -gt 1800000000) { $defines += "/DSpan" }
+          & $iscc @defines packaging\installer\whispers.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist/installer | Format-Table Name, Length
+      # Install it, check it, update it over itself and remove it, on this
+      # runner: a Setup that was only built has shown nothing.
+      - name: Test Setup - install, update, uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/installer/test-install.ps1 -Setup dist/installer/WHISPERS-Setup.exe -Bundle dist/WHISPERS
+      - name: Upload Setup (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ matrix.artifact }}-setup
+          path: dist/installer
+          if-no-files-found: error
+          retention-days: 14
+          # Setup is packed already; packing it again only takes time.
+          compression-level: 0
       # The weights this build resolved. When packaging/assets.lock.json was
       # empty (the first build after a freeze), this is the file to commit: from
       # then on every build fetches exactly these revisions, and one that cannot
@@ -308,7 +361,11 @@ jobs:
         run: |
           TAG="${{ steps.rel.outputs.tag }}"
           FILE=$(ls ${{ matrix.artifact }}.* | head -n1)
-          NOTES="Offline WHISPERS desktop bundle. Download the archive for your OS, unzip, and run WHISPERS (WHISPERS.exe on Windows) - no installation or network needed. Check the copy you extracted before relying on it: run \`./WHISPERS --verify\` (\`WHISPERS.exe --verify\` on Windows) from a terminal. It compares every file against what this build shipped and names anything missing or altered - a copy damaged in transit is the usual cause of a startup error, and it can fail in a different place on each run. \`--self-test\` then prints what this copy can do, as does the in-app **System status** button."
+          NOTES="Offline WHISPERS desktop bundle. On Windows, download WHISPERS-Setup.exe (with every WHISPERS-Setup-N.bin beside it, if there are any, kept in one folder) and run it: it installs to Program Files with a Start menu entry, and run again in a newer build it updates the copy that is there, keeping each user's settings and profiles. It needs an administrator and no network. Or download the archive for your OS, unzip, and run WHISPERS (WHISPERS.exe on Windows) - no installation or network needed. Check the copy you extracted before relying on it: run \`./WHISPERS --verify\` (\`WHISPERS.exe --verify\` on Windows) from a terminal. It compares every file against what this build shipped and names anything missing or altered - a copy damaged in transit is the usual cause of a startup error, and it can fail in a different place on each run. \`--self-test\` then prints what this copy can do, as does the in-app **System status** button."
           gh release create "$TAG" --repo "${{ github.repository }}" \
             --title "WHISPERS $TAG" --notes "$NOTES" "$FILE" \
           || gh release upload "$TAG" "$FILE" --clobber --repo "${{ github.repository }}"
+          # Windows: Setup too, and the .bin files that go with it.
+          if [ -d dist/installer ]; then
+            gh release upload "$TAG" dist/installer/* --clobber --repo "${{ github.repository }}"
+          fi
