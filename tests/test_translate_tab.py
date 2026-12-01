@@ -243,6 +243,122 @@ def test_the_other_copies_are_written_when_the_pdf_cannot_be(
     assert "Every passage is in report.en.txt and report.en.docx." in _output(tab)
 
 
+def _stand_in_translation(module, monkeypatch):
+    from conftest import detect_test_languages
+
+    from whispers.side_by_side import translate_pages
+
+    monkeypatch.setattr(
+        module,
+        "translate_pages",
+        functools.partial(
+            translate_pages,
+            detect=detect_test_languages,
+            translator_for=Fake,
+            software=[("WHISPERS", "test")],
+        ),
+    )
+
+
+def test_the_conversations_of_a_chat_export_are_listed_and_written_out(
+    page, chats_pdf, monkeypatch
+):
+    tab, root, _, module = page
+    _stand_in_translation(module, monkeypatch)
+    tab._translate_lang_codes["Spanish"] = "es"
+    # The list is made unless it is turned off; each on its own when asked.
+    assert tab.list_conversations_var.get() and not tab.split_conversations_var.get()
+    tab.split_conversations_var.set(True)
+    tab._add_translate_paths([chats_pdf])
+    tab._translate_files_in_thread()
+    _settle(root)
+    folder = chats_pdf.parent
+    assert (folder / "chats.en.pdf").exists()
+    assert (folder / "chats.en.conversations.xlsx").exists()
+    each = folder / "chats.en.conversations"
+    names = sorted(p.name for p in each.iterdir())
+    assert names[0] == "001 +15550100 Hans Brandt, owner_01 Alex Morgan (owner).pdf"
+    assert names[-1] == "conversations.xlsx" and len(names) == 7
+    listing = (folder / "chats.en.txt").read_text(encoding="utf-8")
+    assert "════ Conversation 3: +15550123 Lena Fischer" in listing
+    marks = " (with bookmarks)" if module.bookmarks.available() else ""
+    assert (
+        f" 4 conversations found: listed at the front of chats.en.pdf{marks} and "
+        "in chats.en.conversations.xlsx; the 3 with foreign-language text are "
+        "each written on their own in the folder chats.en.conversations ("
+    ) in _output(tab)
+    # Run again, what it wrote is asked about before it is replaced.
+    assert {p.name for p in tab._outputs_of(chats_pdf)} >= {
+        "chats.en.conversations.xlsx",
+        "chats.en.conversations",
+    }
+
+
+def test_the_pdf_is_kept_when_its_bookmarks_cannot_be_added(
+    page, chats_pdf, monkeypatch
+):
+    tab, root, _, module = page
+    _stand_in_translation(module, monkeypatch)
+    tab._translate_lang_codes["Spanish"] = "es"
+
+    def fails(*args, **kwargs):
+        raise RuntimeError("The file has more parts than can be read.")
+
+    monkeypatch.setattr(module.bookmarks, "available", lambda: True)
+    monkeypatch.setattr(module.bookmarks, "add", fails)
+    tab._translate_files_worker([chats_pdf], set())
+    _settle(root)
+    folder = chats_pdf.parent
+    assert (folder / "chats.en.pdf").exists()
+    assert (folder / "chats.en.conversations.xlsx").exists()
+    said = _output(tab)
+    assert "Written to chats.en.pdf. Its bookmarks could not be added (" in said
+    assert "The file has more parts than can be read.)." in said
+    # And the list is not said to have bookmarks.
+    assert said.endswith(
+        " 4 conversations found: listed at the front of chats.en.pdf and in "
+        "chats.en.conversations.xlsx."
+    )
+
+
+def test_a_chat_export_is_written_as_before_with_both_boxes_cleared(
+    page, chats_pdf, monkeypatch
+):
+    tab, root, _, module = page
+    _stand_in_translation(module, monkeypatch)
+    tab._translate_lang_codes["Spanish"] = "es"
+    tab.list_conversations_var.set(False)
+    tab._add_translate_paths([chats_pdf])
+    tab._translate_files_worker([chats_pdf], set())
+    _settle(root)
+    folder = chats_pdf.parent
+    assert (folder / "chats.en.pdf").exists()
+    assert not (folder / "chats.en.conversations.xlsx").exists()
+    assert not (folder / "chats.en.conversations").exists()
+    assert "Conversation" not in (folder / "chats.en.txt").read_text(encoding="utf-8")
+    assert "conversations" not in _output(tab)
+
+
+def test_a_file_with_no_conversations_says_so_when_asked_to_write_them_out(
+    page, report_pdf, monkeypatch
+):
+    tab, root, _, module = page
+    _stand_in_translation(module, monkeypatch)
+    tab._translate_lang_codes["Spanish"] = "es"
+    tab.split_conversations_var.set(True)
+    tab._add_translate_paths([report_pdf])
+    tab._translate_files_worker([report_pdf], set())
+    _settle(root)
+    folder = report_pdf.parent
+    assert (folder / "report.en.pdf").exists()
+    assert not (folder / "report.en.conversations").exists()
+    assert not (folder / "report.en.conversations.xlsx").exists()
+    assert _output(tab).endswith(
+        "Written to report.en.pdf. No conversations were found in it to write on "
+        "their own: nothing in it starts with a line naming the participants."
+    )
+
+
 def test_settings_are_remembered(page):
     tab, _, _, module = page
     tab.apply_settings(
@@ -250,16 +366,22 @@ def test_settings_are_remembered(page):
             "keep_original": True,
             "pdf_output": module.READING_COPY,
             "read_pictures": True,
+            "list_conversations": False,
+            "split_conversations": True,
         }
     )
     assert tab.get_settings() == {
         "keep_original": True,
         "pdf_output": module.READING_COPY,
         "read_pictures": True,
+        "list_conversations": False,
+        "split_conversations": True,
     }
     # A copy that has never saved the newer settings keeps the defaults.
     tab.apply_settings({})
     assert tab.get_settings()["read_pictures"] is False
+    assert tab.get_settings()["list_conversations"] is True
+    assert tab.get_settings()["split_conversations"] is False
 
 
 def test_time_left_reads_in_words(page):

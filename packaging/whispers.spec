@@ -70,8 +70,10 @@ ARGOS = importlib.util.find_spec("argostranslate") is not None
 # OCR (image/PDF -> text) for the translation workflow. pytesseract drives the
 # Tesseract binary (bundled under whispers_assets/tesseract); pypdfium2 + Pillow
 # handle PDFs and images. langdetect (auto source-language), python-docx (Word
-# export) and tkinterdnd2 (drag-and-drop) are small UX add-ons, each guarded.
+# export) and tkinterdnd2 (drag-and-drop) are small UX add-ons, each guarded;
+# so is pypdf, which adds bookmarks to a side-by-side translation.
 OCR = importlib.util.find_spec("pytesseract") is not None
+PYPDF = importlib.util.find_spec("pypdf") is not None
 DOCX = importlib.util.find_spec("docx") is not None
 LANGDETECT = importlib.util.find_spec("langdetect") is not None
 TKDND = importlib.util.find_spec("tkinterdnd2") is not None
@@ -128,6 +130,8 @@ if ARGOS:
 # tkinterdnd2 ships the native tkdnd Tcl extension, so both need collect_all.
 if OCR:
     packages += ["pytesseract", "PIL", "pypdfium2"]
+if PYPDF:
+    packages += ["pypdf"]
 if DOCX:
     packages += ["docx"]
 if LANGDETECT:
@@ -184,6 +188,7 @@ if ARGOS:
 # (note python-docx's distribution name differs from its import name).
 for enabled, dists in (
     (OCR, ("pytesseract", "pypdfium2", "pillow")),
+    (PYPDF, ("pypdf",)),
     (DOCX, ("python-docx",)),
     (LANGDETECT, ("langdetect",)),
     (TKDND, ("tkinterdnd2",)),

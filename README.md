@@ -553,6 +553,23 @@ reports, chat exports and emails therefore all work the same way. Scanned
 pages are read with OCR and marked from its word boxes. A Word table of the
 same passages (`<name>.en.docx`) is written alongside.
 
+**A chat export of many conversations is taken apart.** A report prints a
+device's chats one after another, each starting with a box that names its
+participants. Each box is found by that line, and everything up to the next
+one is its conversation. The side-by-side PDF then gets:
+
+- a list after its first page: a picture of each box as it is in the
+  original, with the pages the conversation is on and where it starts;
+- a bookmark for each conversation, named in whatever script its participants
+  are written in, and rows of the list that lead to their conversations
+  (written with `pypdf`, when it is installed);
+- the same list as a workbook (`<name>.en.conversations.xlsx`), every value
+  stored as text, so a telephone number keeps its `+` and nothing from a
+  seized device is ever worked out as a formula.
+
+On request, each conversation with foreign-language text is also written on
+its own, as a side-by-side PDF and a text listing in a folder beside the PDF.
+
 What triage could otherwise miss is either caught or stated:
 
 - **Short lines in Latin-script languages** are judged against the languages

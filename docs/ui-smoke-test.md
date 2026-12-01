@@ -520,7 +520,20 @@ recording containing that person speaking for more than three seconds.
       and then "Writing the Word table: passage ... of ...", and finishes.
       `<name>.en.txt` is there as soon as translating ends. `<name>.en.pdf` is
       not many times the size of the original.
-- [ ] The PDF output choice is remembered after closing and reopening WHISPERS.
+- [ ] Conversations: batch a Cellebrite PDF of many chats, side by side.
+      After its first page `<name>.en.pdf` lists the conversations: a picture
+      of each grey box as it is in the original, the pages it runs over and
+      the page of the file it starts on. The names in the pictures are the
+      ones in the original. The bookmarks panel has an entry for each
+      conversation, with names in their own script, and a click on a row of
+      the list goes to that conversation. `<name>.en.conversations.xlsx`
+      opens in Excel with a row for each, telephone numbers keeping their
+      `+`. With **Write each conversation on its own as well** ticked, the
+      folder `<name>.en.conversations` holds a PDF and a text listing for each
+      conversation with foreign-language text. A PDF that is not a chat
+      export is written as before.
+- [ ] The PDF output choice and both conversation boxes are remembered after
+      closing and reopening WHISPERS.
 - [ ] Side by side, page geometry: batch a report with landscape pages (wide
       tables). Each page comes out the right way up, and every highlight sits
       on the text it marks.

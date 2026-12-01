@@ -922,10 +922,13 @@ original paragraph under its translation, for checking.
 1. Under **Files**, press **Add files…**, or drop the files on the card.
 2. Under **Write each PDF as**, choose **Side by side** (the default) or
    **Reading copy** (both are described below).
-3. If the reports hold pictures that may have text in them (screenshots of
-   chats, photographed documents), tick **Side by side: also read the text
-   in pictures (slower)**. See [Pictures](#pictures).
-4. Press **Translate files**. If files it would write already exist, it asks
+3. For a report that holds many chats one after another, see
+   [A chat export with many conversations](#a-chat-export-with-many-conversations)
+   for the two boxes that list them and write each on its own.
+4. If the reports hold small pictures that may have text in them (thumbnails
+   of screenshots, photographed documents), tick **Read the text in every
+   picture, small ones too (slower)**. See [Pictures](#pictures).
+5. Press **Translate files**. If files it would write already exist, it asks
    first: **Yes** replaces them, **No** skips those files, **Cancel** stops.
 
 When a side-by-side batch finishes, **Result** lists what each PDF held: how
@@ -961,6 +964,73 @@ Each PDF gets these files beside it:
 
 The PDF draws the English in a standard font, so a word the translation left
 in the original script shows as `[?]`; the Word copy shows every character.
+
+### A chat export with many conversations
+
+A report of a phone's chats prints one conversation after another, often over
+thousands of pages. Each conversation starts with a box that names its
+participants, and nothing else in the file says where one ends and the next
+begins. WHISPERS finds each of those boxes by its **Participants:** line, the
+way Cellebrite prints it whichever app the chat is from, and takes everything
+up to the next box as that conversation.
+
+Two boxes under **Write each PDF as** say what is made of them.
+
+**List the conversations of a chat export at the front of the side-by-side
+PDF, and as a spreadsheet** is ticked unless you clear it. With it:
+
+- `<name>.en.pdf` has a list after its first page. Each row shows a picture of
+  the conversation's box, exactly as it is in the original, and beside it:
+  - the pages of the original the conversation runs over;
+  - how many foreign passages were found, in which languages;
+  - the page of this file it starts on.
+
+  A conversation with no foreign-language text is in the list, marked "Not in
+  this file".
+- The PDF opens with a **bookmark** for each conversation that has
+  foreign-language text, named by its number and participants in whatever
+  script they are written. Clicking a row of the list goes to its
+  conversation too.
+- Each translated page says which conversation it is in, beside its page
+  number.
+- `<name>.en.conversations.xlsx` is the same list as a workbook, one row for
+  each conversation: its number, its participants, the other lines of its box
+  under the names the report gives them (start time, source app), its first
+  and last page, its passages and languages, and its page in the side-by-side
+  PDF. Sort or filter it to find one person's conversations, or one app's.
+  Everything from the report is stored as text: a telephone number keeps its
+  `+`, and nothing is worked out as a formula.
+- `<name>.en.txt` has the list at its top, and a heading where each
+  conversation starts.
+
+**Write each conversation on its own as well, in a folder beside the PDF**
+is not ticked unless you tick it. With it, the folder `<name>.en.conversations`
+gets:
+
+- for each conversation with foreign-language text, a side-by-side PDF and a
+  text listing, named by its number and participants
+  (`012 +15550100 Hans Brandt, ….pdf`);
+- `conversations.xlsx`, the list again, with the file of each.
+
+The page numbers and passage numbers in these are those of the whole file, so
+a passage is called the same wherever it is read. Each PDF carries its own
+copy of the report's fonts, so the folder is larger than the whole PDF: in a
+test of 2,000 made-up conversations it came to 109 MB against 44 MB.
+
+Worth knowing:
+
+- A conversation's number is its place in the file, counted from 1. It is
+  not a number the report gives.
+- Everything up to the next box counts as part of a conversation, including
+  another section of the report that follows the last chat.
+- Foreign-language text before the first box (a cover page, a contents list)
+  is kept together as "Before the first conversation".
+- A file with fewer than two such boxes is written as usual. If you asked
+  for each conversation on its own, Result says none were found.
+- A report that names the participants some other way is not split. Tell
+  whoever maintains WHISPERS what the box looks like.
+- If **System status** shows **PDF bookmarks (pypdf)** as not installed, the
+  list is there without bookmarks and without rows that can be clicked.
 
 ### Reading copy: emails and letters
 
@@ -1101,11 +1171,15 @@ line says which and how far it has got:
 
 1. The text listing (`<name>.en.txt`), which takes a moment. From then on
    the translation is on disk whatever happens next.
-2. The side-by-side PDF.
-3. The Word table.
+2. The side-by-side PDF, with its list of conversations and bookmarks if it
+   is a chat export.
+3. The list of conversations as a workbook and, if asked for, each
+   conversation on its own.
+4. The Word table.
 
 On a report of several thousand pages the PDF and the Word table take a few
-minutes each. If the PDF cannot be written, Result says so, and the other two
+minutes each. Writing 2,000 conversations each on their own took a little over
+a minute in a test. If the PDF cannot be written, Result says so, and the other two
 copies still hold every passage. A Word table of tens of thousands of rows is
 slow to open in Word; the text listing holds the same passages.
 
@@ -1126,7 +1200,9 @@ rules out half the possibilities in one look.
 | Odd failures, files that will not open | Run `WHISPERS.exe --verify`. A bundle damaged in transit fails differently every run. |
 | A scanned page translates as nonsense | Choose its language under **From** on the Translate page and run it again. |
 | A chat you know has Spanish (or another Latin-letter language) shows little or none | Choose that language under **From** and run it again. Short messages are only caught once the tool knows to look for the language. |
-| The first page says pictures were not read | Tick **Side by side: also read the text in pictures (slower)** and run it again, or open those pages in the original. |
+| The first page says pictures were not read | Tick **Read the text in every picture, small ones too (slower)** and run it again, or open those pages in the original. |
+| A chat export was not split into conversations | Its conversations are found by the **Participants:** line of the box each starts with. A report laid out another way is written as one file; say what its box looks like to whoever maintains WHISPERS. |
+| The PDF has a list of conversations but no bookmarks | **System status** shows whether **PDF bookmarks (pypdf)** is in this copy. If it is, Result says why they could not be added. |
 | The side-by-side page is sideways | The page is stored that way in the PDF. The passages are still marked where they are; turn the view in your PDF reader. |
 | Passages marked "no language pack" | This copy cannot translate that language. The passages are marked for a linguist; a build with that pack can translate them. |
 | Translation is taking hours | Expected for dense Chinese or Arabic on an ordinary computer. The status line estimates the time left. English is never sent for translation, so a long English report with a few foreign passages is quick. |

@@ -175,7 +175,8 @@ jobs:
         run: choco install --no-progress -y tesseract
       - name: Install OCR Python deps
         if: env.OCR_LANGS != ''
-        run: pip install -c packaging/lockfile.txt pytesseract pypdfium2 pillow "numpy<2"
+        # pypdf adds bookmarks to a side-by-side translation (pypdfium2 cannot).
+        run: pip install -c packaging/lockfile.txt pytesseract pypdfium2 pillow "pypdf>=5,<8" "numpy<2"
       - name: Install the WHISPERS package
         # --no-deps: everything it needs was installed above, pinned by the
         # lockfile; pip resolving again could only move a version.
