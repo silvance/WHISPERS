@@ -251,8 +251,12 @@ def translate_pages(
     translator_for: Optional[Callable[[str], object]] = None,
     software: Optional[List[Tuple[str, str]]] = None,
 ) -> Triage:
-    """Translate the foreign passages of ``pages`` and number them per page."""
-    passages = [p for page in pages for p in page.passages]
+    """Translate the foreign passages of ``pages`` and number them per page.
+
+    A line that only says who a message is from or to is left as it is: a
+    name put through a translator comes out as something else.
+    """
+    passages = [p for page in pages for p in page.passages if not p.who]
     document = translate_document(
         [Section(paragraphs=[p.text for p in passages])],
         forced=forced,
@@ -725,7 +729,9 @@ def _summary_page(
         "numbered; the English for each number is on the right, level with it "
         "where there is room. Passages in red have no language pack in this copy "
         "and were not translated. Text in English, and pages with no "
-        "foreign-language text, were left as they are and are not repeated here."
+        "foreign-language text, were left as they are and are not repeated here. "
+        "A line that only names who a message is from or to is left as it is "
+        "written: a name is not translated."
     )
     if listed:
         how = (

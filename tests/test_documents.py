@@ -6,6 +6,7 @@ from whispers.documents import (
     clean,
     dominant_script,
     field_label,
+    names_who,
     parse,
     remove_page_furniture,
 )
@@ -792,3 +793,32 @@ def test_chinese_is_routed_by_its_characters_and_the_detector_is_not_asked():
     assert choose_language(
         "會議定於下週三舉行", forced="zh", installed=both, detect=_never
     ) == ("zh", "")
+
+
+# -- Lines that only say who ---------------------------------------------------
+
+
+def test_a_line_that_only_says_who_a_message_is_from_or_to():
+    assert names_who("From: 20481375 山间明月清风")
+    assert names_who("From: wxid_a1b2c3d4 张伟")
+    assert names_who("To: Karim Haddad <karim@example.net>, 李娜, Hans Brandt")
+    assert names_who("Cc: كريم حداد")
+    assert names_who("发件人：张伟")
+    assert names_who("  Sender : +15550100 Hans Brandt")
+
+
+def test_other_fields_and_things_people_write_are_not_such_a_line():
+    # A field that says what, or when.
+    assert not names_who("Subject: 明天的会议")
+    assert not names_who("Date: 3/2/2023 10:15:22 AM")
+    assert not names_who("Participants: 20481375 山间明月清风, owner_01 Alex Morgan")
+    # Something written after the label: a sentence, or more than a name.
+    assert not names_who("To: 你把地址发给我，我让司机过去接你。")
+    assert not names_who(
+        "From: 明天上午九点在老地方见面请把那份文件带上不要告诉任何人下周再联系"
+    )
+    assert not names_who("From: who is this?")
+    # No label, or nothing after it.
+    assert not names_who("山间明月清风")
+    assert not names_who("From:")
+    assert not names_who("From: 张伟\n你好")

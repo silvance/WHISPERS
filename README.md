@@ -571,6 +571,11 @@ one is its conversation. The side-by-side PDF then gets:
 On request, each conversation with foreign-language text is also written on
 its own, as a side-by-side PDF and a text listing in a folder beside the PDF.
 
+A line that only says who a message is from or to is kept apart from the
+message under it and left as it is written. With a numeric account and a
+nickname in Chinese, that line read as Chinese, was joined to the message
+below, and every translation began with what the translator made of the name.
+
 What triage could otherwise miss is either caught or stated:
 
 - **Short lines in Latin-script languages** are judged against the languages

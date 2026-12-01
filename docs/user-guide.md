@@ -1132,6 +1132,14 @@ where it stands, in square brackets, and the rest of the sentence is not
 touched: "Transfer the money to [Wang Jianguo] tomorrow". The original is
 beside it in every product.
 
+In a side-by-side translation, a line that only says who a message is from or
+to ("From: 20481375" and a nickname) is left as it is written, and is not
+marked. A name put through a translator comes out as something else, and a
+chat report prints that line with every message. Only a line of names counts:
+anything after the label that reads as a sentence is translated like any
+other text. The members named in the box at the start of a conversation are
+still translated with the rest of that box, once for each conversation.
+
 A passage in a language this copy has no pack for is left as it is and marked
 "not translated: no language pack". That includes scripts the tool can name
 but not read, such as Georgian, Armenian, Ethiopic or Bengali. Those passages
@@ -1244,6 +1252,7 @@ rules out half the possibilities in one look.
 | A chat export was not split into conversations | Its conversations are found by the **Participants:** line of the box each starts with. A report laid out another way is written as one file; say what its box looks like to whoever maintains WHISPERS. |
 | The PDF has a list of conversations but no bookmarks | **System status** shows whether **PDF bookmarks (pypdf)** is in this copy. If it is, Result says why they could not be added. |
 | The side-by-side page is sideways | The page is stored that way in the PDF. The passages are still marked where they are; turn the view in your PDF reader. |
+| Every message of a scanned chat starts with the sender's name, oddly translated | On a scanned page the sender's line and the message can be read as one paragraph, and are then translated together. A report exported with its text (not as pictures of pages) keeps them apart. |
 | Passages marked "no language pack" | This copy cannot translate that language. The passages are marked for a linguist; a build with that pack can translate them. |
 | Translation is taking hours | Expected for dense Chinese or Arabic on an ordinary computer. The status line estimates the time left. English is never sent for translation, so a long English report with a few foreign passages is quick. |
 
