@@ -622,14 +622,21 @@ fetched at runtime.
 
 **Build the bundles** with the `release-bundles` GitHub Actions workflow
 (Actions → *release-bundles* → *Run workflow*, or push a `bundle-v*` tag). It
-builds on hosted Windows and Linux runners and uploads `whispers-windows-x86_64` and
-`whispers-linux-x86_64` artifacts. The build runners use the internet; the target
-machines never do. You choose which models to bundle via the **`models`** input —
+builds for **Windows** unless asked otherwise, on a hosted runner, and uploads the
+`whispers-windows-x86_64` folder and the `whispers-windows-x86_64-setup` installer
+as artifacts; set **`platform`** to `linux` or `both` for a `whispers-linux-x86_64`
+folder as well. The build runner uses the internet; the target machines never do. You choose which models to bundle via the **`models`** input —
 a comma-separated list such as `base.en,small,medium.en,large-v3`. **Only the
 models you list here are in the build**; the app's Model dropdown still shows every
 size, but a size that wasn't bundled can't be fetched on an air-gapped machine (the
-box shows a "⚠ not in this build" note, and Run reports it clearly). On a manual
-*Run workflow* the field is pre-filled with `base.en` — change it if you want more.
+box shows a "⚠ not in this build" note, and Run reports it clearly). The field is
+pre-filled with `base.en,medium.en,turbo`, which is also what a pushed tag builds.
+The application starts on `medium` where a build has it, and otherwise on `turbo`,
+then the next model that takes any language, before any English-only one. Turning
+speech into English while transcribing (**Task: translate**) needs `medium` or
+`large-v3`: `turbo` and the `.en` models cannot, so add one of those to the list
+if that is wanted. The English word-timing model (**`alignment`**) is bundled
+unless the input is set to `no`.
 You also choose which **diarizer** to include: `both` (default — pyannote + sherpa,
 switchable at runtime via the Engine dropdown), `pyannote`, or `sherpa`.
 

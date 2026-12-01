@@ -161,11 +161,13 @@ Everything most people need is in the **Options** card:
   (turbo)*, *Most thorough, slowest (large-v3)*. Slower means better on hard
   audio, and the difference on a poor phone line is large.
 
-  **Leave it on the default**, *More thorough (medium)*, unless you have a
-  reason. That default is a deliberate choice: the recordings this tool is
-  used on are mostly poor, and medium earns its extra time on them. Drop to
-  *Fast* when the audio is clean and you want the run over quickly, and step
-  up when medium is not getting it.
+  **Leave it on what it starts on** unless you have a reason. That is a
+  deliberate choice: the recordings this tool is used on are mostly poor, and
+  a thorough model earns its extra time on them. A copy built with *medium*
+  starts on it. A copy without it starts on *Thorough and quick (turbo)*, or
+  failing that the next model that takes any language, so that a recording
+  that turns out not to be in English is not transcribed as if it were. Drop
+  to *Fast* when the audio is clean and you want the run over quickly.
 
   The `.en` models are English only. Non-English audio needs one of the plain
   names (`small`, `medium`, `large-v3`, `turbo`). A note under the box says

@@ -170,8 +170,27 @@ def test_the_build_makes_setup_from_the_finished_bundle_and_tries_it():
     ]
     places = [WORKFLOW.index(step) for step in order]
     assert places == sorted(places)
-    # Setup goes out with a release, with the files that belong to it.
-    assert 'gh release upload "$TAG" dist/installer/*' in WORKFLOW
+    # Setup goes out with a release, with the files that belong to it, and
+    # the folder as one archive only where a release can carry it.
+    publish = WORKFLOW[WORKFLOW.index("Publish to GitHub Release") :]
+    assert "dist/installer/*" in publish and '"${FILES[@]}"' in publish
+    assert "too large for one release asset" in WORKFLOW
     # A slice of Setup fits what a release can carry (2 GB).
     assert int(_setting("DiskSliceSize")) < 2_000_000_000
     assert "/DSpan" in WORKFLOW and "#ifdef Span" in ISS
+
+
+def test_the_build_asks_for_an_optional_library_without_stopping():
+    """A build without pyannote asked whether "pyannote.audio" was installed,
+    and stopped: asking for a module inside a package that is not there
+    raises instead of answering no."""
+    import importlib
+
+    spec = (ROOT / "packaging" / "whispers.spec").read_text(encoding="utf-8")
+    start = spec.index("def _installed(name):")
+    helper = spec[start : spec.index("# pyannote.audio (PyTorch)", start)]
+    names = {"importlib": importlib}
+    exec(helper, names)  # noqa: S102 - the spec's own helper
+    assert names["_installed"]("not_a_package_anywhere.audio") is False
+    assert names["_installed"]("json.decoder") is True
+    assert 'PYANNOTE = _installed("pyannote.audio")' in spec

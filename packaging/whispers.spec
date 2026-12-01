@@ -58,10 +58,25 @@ from PyInstaller.utils.hooks import collect_all, copy_metadata
 SPEC_DIR = Path(SPECPATH)  # noqa: F821 - provided by PyInstaller at exec time
 REPO_ROOT = SPEC_DIR.parent
 
+
+
+def _installed(name):
+    """Whether ``name`` can be imported in the build environment.
+
+    Asking for a module inside a package that is not installed
+    ("pyannote.audio" without pyannote) does not answer no: it raises. A
+    build without pyannote stopped here.
+    """
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ModuleNotFoundError:
+        return False
+
+
 # pyannote.audio (PyTorch) is bundled only when it is installed in the build
 # environment. When absent, the bundle uses the sherpa-onnx diarizer and torch is
 # excluded entirely (it is never imported and is the bulk of the size).
-PYANNOTE = importlib.util.find_spec("pyannote.audio") is not None
+PYANNOTE = _installed("pyannote.audio")
 
 # argostranslate (offline text translation) is bundled only when installed. It
 # hard-imports stanza, so stanza is pulled in too; spacy is optional (guarded) and

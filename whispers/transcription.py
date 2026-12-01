@@ -249,7 +249,20 @@ UNTRANSLATED_SHARE = 0.5
 
 
 DEFAULT_MODEL = "medium"
-MODEL_PREFERENCE = ("medium", "small", "base.en", "base")
+# Where the build does not carry it: the next model that takes any language,
+# most able first among those quick enough to start on, then the slowest. Only
+# then an English-only one. Started on one of those, a recording in another
+# language comes out as invented English, and nothing says so.
+MODEL_PREFERENCE = (
+    "medium",
+    "turbo",
+    "small",
+    "large-v3",
+    "medium.en",
+    "small.en",
+    "base.en",
+    "base",
+)
 
 
 @dataclass
