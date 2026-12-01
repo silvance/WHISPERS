@@ -21,7 +21,7 @@ import hashlib
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from .documents import Section
 from .passages import Box, PageText, Passage, read_pdf
@@ -32,6 +32,9 @@ from .translation import (
     detect_language_scores,
     translate_document,
 )
+
+if TYPE_CHECKING:
+    from .conversations import Conversation
 
 PathLike = Union[str, Path]
 
@@ -60,6 +63,9 @@ class Marked:
     number: int
     passage: Passage
     piece: Piece
+    # The number of the conversation it is in, where the file was found to
+    # hold several (see whispers.conversations); 0 is before the first.
+    conversation: Optional[int] = None
 
 
 @dataclass
@@ -76,9 +82,25 @@ class Triage:
     )
     # (what, version) as recorded by the software itself; never guessed.
     software: List[Tuple[str, str]] = field(default_factory=list)
+    # The conversations of a chat export, once whispers.conversations.assign
+    # has given each marked passage its own.
+    conversations: List["Conversation"] = field(default_factory=list)
+    # Where each page of the original is in the side-by-side PDF last
+    # written: page index -> page number in that file.
+    placed: Dict[int, int] = field(default_factory=dict)
+    # For one conversation taken out of a file: what it is called, and the
+    # pages of the file it runs over.
+    part: Optional[str] = None
+    span: Optional[Tuple[int, int]] = None
 
     def name(self, code: Optional[str]) -> str:
         return self.names.get(code or "", code or "")
+
+    def covered(self) -> List[PageText]:
+        """The pages this is about: all of them, or those of its part."""
+        if self.span is None:
+            return self.pages
+        return self.pages[self.span[0] : self.span[1] + 1]
 
     def all_marked(self) -> List[Marked]:
         return [m for page in sorted(self.marked) for m in self.marked[page]]
@@ -126,7 +148,7 @@ class Triage:
 
     def unread_pictures(self) -> Tuple[int, List[int]]:
         """How many pictures were not read for text, and their page indexes."""
-        pages = [p for p in self.pages if p.pictures_unread]
+        pages = [p for p in self.covered() if p.pictures_unread]
         return sum(p.pictures_unread for p in pages), [p.index for p in pages]
 
     def _pictures_note(self) -> str:
@@ -297,11 +319,20 @@ def translate_pdf(
 
 def header_lines(triage: Triage) -> List[str]:
     """What the file was, what was found, and what made the translation."""
-    lines = [
-        f"File: {triage.source.name}",
-        f"SHA-256: {triage.sha256}",
-        f"Pages: {len(triage.pages)}",
-    ]
+    lines = [f"File: {triage.source.name}", f"SHA-256: {triage.sha256}"]
+    if triage.part is not None and triage.span is not None:
+        first, last = triage.span
+        lines.append(f"Part of the file: {triage.part}")
+        lines.append(
+            f"Pages: {page_list(list(range(first, last + 1)))} of {len(triage.pages)}"
+        )
+    else:
+        lines.append(f"Pages: {len(triage.pages)}")
+    if triage.conversations:
+        count = sum(1 for c in triage.conversations if c.number)
+        lines.append(
+            f"Conversations: {count}, each found by the box that names its members"
+        )
     if triage.marked:
         lines.append(
             f"Pages with foreign-language text: {page_list(list(triage.marked))}"
@@ -315,12 +346,12 @@ def header_lines(triage: Triage) -> List[str]:
             f"{lang}: {count} passage(s) NOT translated (no language pack in this "
             f"copy), on page(s) {page_list(pages)}"
         )
-    scanned = [page for page in triage.pages if page.ocr]
+    scanned = [page for page in triage.covered() if page.ocr]
     if scanned:
         lines.append(
             f"Read from images with OCR: page(s) {page_list([p.index for p in scanned])}"
         )
-    read = [page for page in triage.pages if page.pictures_read]
+    read = [page for page in triage.covered() if page.pictures_read]
     if read:
         lines.append(
             f"Pictures read with OCR: {sum(len(p.pictures_read) for p in read)}, on "
@@ -342,10 +373,26 @@ def render_text(triage: Triage) -> str:
     """Every marked passage with its translation, page by page."""
     lines = ["Machine translation for language triage", "", NOTICE, "", LIMITS, ""]
     lines += header_lines(triage)
+    by_number = {c.number: c for c in triage.conversations}
+    if by_number:
+        lines += ["", "The conversations:"]
+        for c in triage.conversations:
+            members = f": {c.title}" if c.number else ""
+            lines.append(
+                f"  {c.label} ({_pages_of(c).lower()}){members} - "
+                f"{_found_in(triage, c)}"
+            )
+    current: Optional[int] = None
     for page in sorted(triage.marked):
         lines += ["", f"──────── Page {page + 1} ────────"]
         for m in triage.marked[page]:
             lines.append("")
+            if m.conversation in by_number and m.conversation != current:
+                # The conversation changes here: on this page, or with it.
+                current = m.conversation
+                c = by_number[current]
+                name = f"{c.label}: {c.title}" if c.number else c.label
+                lines += [f"════ {name} ════", ""]
             if m.piece.missing:
                 lines.append(
                     f"[{m.number}] {triage.name(m.piece.missing)}: not translated "
@@ -359,6 +406,22 @@ def render_text(triage: Triage) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _pages_of(conversation: "Conversation") -> str:
+    """ "Pages 3-7" or "Page 3": the pages of the original a conversation is on."""
+    first, last = conversation.page + 1, conversation.last_page + 1
+    return f"Page {first}" if last <= first else f"Pages {first}-{last}"
+
+
+def _found_in(triage: Triage, conversation: "Conversation") -> str:
+    """What was marked in a conversation: "36 foreign passage(s): Chinese 36"."""
+    if not conversation.marked:
+        return "no foreign-language text found"
+    languages = ", ".join(
+        f"{name} {count}" for name, count in conversation.languages(triage).items()
+    )
+    return f"{len(conversation.marked)} foreign passage(s): {languages}"
+
+
 # -- PDF -----------------------------------------------------------------------
 
 _HIGHLIGHT = (255, 214, 0, 90)
@@ -366,6 +429,7 @@ _MISSING_HIGHLIGHT = (230, 60, 60, 70)
 _TAG = (176, 82, 0)
 _MISSING_TAG = (176, 0, 32)
 _GREY = (95, 95, 95)
+_LINK = (0, 70, 160)
 _BLACK = (0, 0, 0)
 _MARGIN = 28.0
 _GUTTER = 16.0
@@ -484,6 +548,18 @@ class _Pdf:
         raw.FPDFPath_SetDrawMode(obj, raw.FPDF_FILLMODE_WINDING, stroke is not None)
         raw.FPDFPage_InsertObject(page.raw, obj)
 
+    def image(self, page, bitmap, box: Box) -> None:
+        """Place the picture in ``bitmap`` so that it fills ``box``."""
+        left, bottom, right, top = box
+        picture = self.pdfium.PdfImage.new(self.doc)
+        picture.set_bitmap(bitmap)
+        picture.set_matrix(
+            self.pdfium.PdfMatrix()
+            .scale(right - left, top - bottom)
+            .translate(left, bottom)
+        )
+        page.insert_obj(picture)
+
     def draw(self, page, sheet: "_Sheet") -> None:
         """Draw what was laid out on ``sheet`` onto ``page``."""
         for kind, *what in sheet.marks:
@@ -539,26 +615,38 @@ def write_pdf(
     *,
     progress: Optional[ProgressCallback] = None,
     cancelled: Optional[CancelCallback] = None,
+    contents: bool = True,
+    links: bool = False,
 ) -> Path:
     """Write the side-by-side translation of ``triage`` to ``path``.
 
-    The file appears under its name only once it is whole.
+    Where the file was found to hold several conversations, they are listed
+    after the first page, unless ``contents`` is False. ``links`` says that
+    the rows of that list will be made to lead to their conversations (see
+    :mod:`whispers.bookmarks`), so they are drawn to look it. The file
+    appears under its name only once it is whole.
     """
     import pypdfium2 as pdfium
 
     out = _Pdf()
     source = pdfium.PdfDocument(str(triage.source))
     try:
-        first = triage.pages[0] if triage.pages else None
-        width = 2 * (first.width if first else 612.0)
-        height = first.height if first else 792.0
-        _summary_page(out, triage, width, height)
+        half, height = _sheet_size(triage)
+        width = 2 * half
+        listed = list(triage.conversations) if contents else []
+        plan = _list_plan(listed, half, height)
+        _summary_page(out, triage, width, height, listed=bool(listed))
+        # The pages before the first page of the original: this one, and the list.
+        count = 1 + len(plan)
+        triage.placed = {}
         waiting: List[_Sheet] = []
         pages = sorted(triage.marked)
         for done, index in enumerate(pages, 1):
             if cancelled is not None and cancelled():
                 raise CancelledError("Cancelled.")
             sheets = _lay_out(out, triage, index)
+            triage.placed[index] = count + 1
+            count += len(sheets)
             same_size = not waiting or (
                 round(waiting[0].width, 2) == round(sheets[0].width, 2)
                 and round(waiting[0].height, 2) == round(sheets[0].height, 2)
@@ -573,6 +661,10 @@ def write_pdf(
                 progress(f"Writing the side-by-side PDF: page {done} of {len(pages)}…")
         if waiting:
             _add_sheets(out, source, waiting)
+        if plan:
+            if progress is not None:
+                progress("Writing the list of conversations…")
+            _add_list(out, source, triage, plan, half, height, links, cancelled)
     finally:
         source.close()
     target = Path(path)
@@ -593,7 +685,9 @@ def _footer(out: _Pdf, page, triage: Triage) -> None:
     out.text(page, _footer_text(triage), _MARGIN, 14, out.regular, 6.5, _GREY)
 
 
-def _summary_page(out: _Pdf, triage: Triage, width: float, height: float) -> None:
+def _summary_page(
+    out: _Pdf, triage: Triage, width: float, height: float, listed: bool = False
+) -> None:
     page = out.doc.new_page(width, height)
     y = height - _MARGIN - 16
     out.text(
@@ -633,6 +727,11 @@ def _summary_page(out: _Pdf, triage: Triage, width: float, height: float) -> Non
         "and were not translated. Text in English, and pages with no "
         "foreign-language text, were left as they are and are not repeated here."
     )
+    if listed:
+        how = (
+            "The conversations in this file are listed on the next page(s), each "
+            "with the page it starts on. " + how
+        )
     for paragraph in (how, LIMITS):
         for wrapped in out.wrap(paragraph, out.regular, 9.5, text_width):
             out.text(page, wrapped, _MARGIN, y, out.regular, 9.5, _GREY)
@@ -693,6 +792,232 @@ def _add_sheets(out: _Pdf, source, sheets: Sequence[_Sheet]) -> None:
         originals.close()
 
 
+# -- The list of conversations -----------------------------------------------------
+
+# Room on a page of the list for its heading and for its foot.
+_LIST_HEAD = 56.0
+_LIST_FOOT = 30.0
+# The lines of words beside each box, and the space between two rows.
+_ROW_WORDS = 48.0
+_ROW_GAP = 8.0
+# A group's box can name hundreds of members: this much of it, from its top,
+# is enough to know it by.
+_TALLEST_BOX = 130.0
+# The picture of a box has this many dots to the point (180 to the inch).
+_BOX_DOTS = 2.5
+# How many pages of the list are drawn in one go (see _add_sheets).
+_LIST_PAGES_AT_ONCE = 40
+
+
+def _box_shown(conversation: "Conversation", half: float) -> Tuple[Box, float]:
+    """The part of a conversation's box the list shows, and how much smaller."""
+    assert conversation.box is not None
+    left, bottom, right, top = conversation.box
+    part = (left, max(bottom, top - _TALLEST_BOX), right, top)
+    return part, min(1.0, (half - 12.0) / max(1.0, right - left))
+
+
+def _row_height(conversation: "Conversation", half: float) -> float:
+    if conversation.box is None:
+        return _ROW_WORDS + _ROW_GAP
+    part, scale = _box_shown(conversation, half)
+    return max(_ROW_WORDS, (part[3] - part[1]) * scale) + _ROW_GAP
+
+
+def _sheet_size(triage: Triage) -> Tuple[float, float]:
+    """The size of a page of the original as shown: half a sheet's width, its height."""
+    first = triage.pages[0] if triage.pages else None
+    return (first.width if first else 612.0), (first.height if first else 792.0)
+
+
+def list_places(triage: Triage) -> List[Tuple[int, Box, "Conversation"]]:
+    """Where each conversation's row is in the list at the front of the PDF.
+
+    For each: the page of the list it is on (from 0), and the row's box on
+    that page.
+    """
+    half, height = _sheet_size(triage)
+    places: List[Tuple[int, Box, "Conversation"]] = []
+    for number, rows in enumerate(_list_plan(triage.conversations, half, height)):
+        top = height - _LIST_HEAD
+        for conversation in rows:
+            bottom = top - _row_height(conversation, half)
+            places.append((number, (0.0, bottom, 2 * half, top), conversation))
+            top = bottom
+    return places
+
+
+def _list_plan(
+    listed: Sequence["Conversation"], half: float, height: float
+) -> List[List["Conversation"]]:
+    """The conversations set out on the pages of the list, a row for each."""
+    room = height - _LIST_HEAD - _LIST_FOOT
+    pages: List[List["Conversation"]] = []
+    used = room + 1
+    for conversation in listed:
+        high = _row_height(conversation, half)
+        if used + high > room:
+            pages.append([])
+            used = 0.0
+        pages[-1].append(conversation)
+        used += high
+    return pages
+
+
+def _add_list(
+    out: _Pdf,
+    source,
+    triage: Triage,
+    plan: Sequence[Sequence["Conversation"]],
+    half: float,
+    height: float,
+    links: bool = False,
+    cancelled: Optional[CancelCallback] = None,
+) -> None:
+    """Add the list of conversations after the first page of the result.
+
+    Each conversation is shown by a picture of the box it starts with, taken
+    from its page of the original: the names in it are in whatever script
+    they were written in, which the font the English is drawn in cannot
+    show. Beside it is where the conversation is, in the original and in
+    this file.
+
+    A picture, because the box cannot be had any other way without what
+    surrounds it. Set in as the original pages are, the whole of its page
+    comes with it and is only hidden, so a search finds text nobody can
+    see; and the page cannot be cut down first, because the library, made
+    to write a page of the original out again, has been seen to put other
+    characters in the place of Chinese names.
+
+    The pages are drawn in documents of their own, a few at a time, for the
+    reason the pages of the result are (see :func:`_add_sheets`).
+    """
+    for start in range(0, len(plan), _LIST_PAGES_AT_ONCE):
+        if cancelled is not None and cancelled():
+            raise CancelledError("Cancelled.")
+        drawn = _Pdf()
+        try:
+            for number, rows in enumerate(plan[start : start + _LIST_PAGES_AT_ONCE]):
+                page = drawn.doc.new_page(2 * half, height)
+                _list_page(drawn, page, source, triage, rows, start + number > 0, links)
+                page.gen_content()
+                page.close()
+            out.doc.import_pages(drawn.doc, index=1 + start)
+        finally:
+            drawn.doc.close()
+
+
+def _list_page(
+    out: _Pdf,
+    page,
+    source,
+    triage: Triage,
+    rows: Sequence["Conversation"],
+    continued: bool,
+    links: bool = False,
+) -> None:
+    """Draw one page of the list: its heading, then each box and where it leads."""
+    width, height = page.get_size()
+    half = width / 2
+    total = sum(1 for c in triage.conversations if c.number)
+    title = "Conversations in this file" + (" (continued)" if continued else "")
+    out.text(page, title, _MARGIN, height - 24, out.bold, 13)
+    note = (
+        f"{total} conversation(s) were found, each by the box that names its "
+        "members. Left: a picture of that box from the original. Right: where "
+        "the conversation is. Pages with no foreign-language text are not in "
+        "this file; the page numbers of the original are those of the whole file."
+    )
+    y = height - 37
+    for line in out.wrap(note, out.regular, 8, width - 2 * _MARGIN)[:2]:
+        out.text(page, line, _MARGIN, y, out.regular, 8, _GREY)
+        y -= 9.5
+    panel_left = half + _GUTTER
+    panel_width = max(160.0, half - _GUTTER - _MARGIN)
+    top = height - _LIST_HEAD
+    for conversation in rows:
+        bottom = top - _row_height(conversation, half)
+        out.rect(page, (0, top - 0.5, width, top), (180, 180, 180, 255))
+        out.rect(page, (half, bottom, half + 0.6, top - 0.5), (180, 180, 180, 255))
+        if conversation.box is None:
+            out.text(page, conversation.label, _MARGIN, top - 17, out.bold, 9)
+        else:
+            _box_picture(out, page, source, triage, conversation, top - _ROW_GAP / 2)
+        x = panel_left
+        if conversation.number:
+            tag = str(conversation.number)
+            tag_width = out.width(tag, out.bold, 6.5) + 4
+            out.rect(page, (x, top - 15, x + tag_width, top - 6), (*_TAG, 255))
+            out.text(page, tag, x + 2, top - 13, out.bold, 6.5, (255, 255, 255))
+            x += tag_width + 4
+        where = f"{_pages_of(conversation)} of the original"
+        out.text(page, where, x, top - 13, out.bold, 9)
+        y = top - 25
+        # Its members in the letters this font has: found by a search for an
+        # account name or a number, which the picture is not.
+        if conversation.number:
+            members = out.wrap(conversation.title, out.regular, 7.5, panel_width)
+            out.text(page, members[0], panel_left, y, out.regular, 7.5, _GREY)
+            y -= 10.5
+        found = _found_in(triage, conversation)
+        found = found[:1].upper() + found[1:]
+        line = out.wrap(found, out.regular, 8.5, panel_width)[0]
+        out.text(page, line, panel_left, y, out.regular, 8.5)
+        y -= 10.5
+        first = conversation.marked[0].passage.page if conversation.marked else None
+        if first is None:
+            out.text(page, "Not in this file.", panel_left, y, out.regular, 8.5, _GREY)
+        else:
+            starts = f"Starts on page {triage.placed.get(first, '?')} of this file."
+            # In the blue of a link where a click on the row will lead there.
+            ink = _LINK if links else _BLACK
+            out.text(page, starts, panel_left, y, out.regular, 8.5, ink)
+            if conversation.untranslated:
+                out.text(
+                    page,
+                    f"{conversation.untranslated} passage(s) not translated: no "
+                    "language pack in this copy.",
+                    panel_left + out.width(starts, out.regular, 8.5) + 8,
+                    y,
+                    out.regular,
+                    8.5,
+                    _MISSING_TAG,
+                )
+        top = bottom
+    out.rect(page, (0, top - 0.5, width, top), (180, 180, 180, 255))
+    _footer(out, page, triage)
+
+
+def _box_picture(
+    out: _Pdf, page, source, triage: Triage, conversation: "Conversation", top: float
+) -> None:
+    """Put a picture of a conversation's box on ``page``, its top at ``top``."""
+    half = page.get_size()[0] / 2
+    info = triage.pages[conversation.page]
+    part, scale = _box_shown(conversation, half)
+    original = source[conversation.page]
+    try:
+        bitmap = original.render(
+            scale=_BOX_DOTS,
+            crop=(
+                max(0.0, part[0]),
+                max(0.0, part[1]),
+                max(0.0, info.width - part[2]),
+                max(0.0, info.height - part[3]),
+            ),
+            grayscale=True,
+        )
+    finally:
+        original.close()
+    try:
+        across, up = (part[2] - part[0]) * scale, (part[3] - part[1]) * scale
+        # Where it is across its own page, as far as it fits there.
+        left = max(6.0, min(part[0] * scale, half - across - 6.0))
+        out.image(page, bitmap, (left, top - up, left + across, top))
+    finally:
+        bitmap.close()
+
+
 def _lay_out(out: _Pdf, triage: Triage, index: int) -> List[_Sheet]:
     """The sheets for page ``index``: its passages marked, the English beside them.
 
@@ -705,6 +1030,14 @@ def _lay_out(out: _Pdf, triage: Triage, index: int) -> List[_Sheet]:
     panel_width = max(160.0, info.width - _GUTTER - _MARGIN)
     total = len(triage.pages)
     sheets: List[_Sheet] = []
+    # Which conversation the page is in, where the file holds several: its
+    # box is pages back, and the list at the front says who is in it.
+    numbers = sorted({m.conversation for m in marks if m.conversation})
+    where = ""
+    if len(numbers) == 1:
+        where = f"  ·  Conversation {numbers[0]}"
+    elif numbers:
+        where = f"  ·  Conversations {numbers[0]}-{numbers[-1]}"
 
     def new_sheet(continued: bool) -> _Sheet:
         sheet = _Sheet(index, info.width, info.height)
@@ -719,7 +1052,9 @@ def _lay_out(out: _Pdf, triage: Triage, index: int) -> List[_Sheet]:
             tag_width = out.width(str(m.number), out.bold, 6.5) + 4
             x = left - tag_width - 2 if left - tag_width - 2 > 2 else left
             sheet.tag(out, m.number, x, top + 1, _MISSING_TAG if missing else _TAG)
-        title = f"Page {index + 1} of {total}" + (" (continued)" if continued else "")
+        title = f"Page {index + 1} of {total}{where}"
+        if continued:
+            title += " (continued)"
         sheet.text(title, panel_left, info.height - _MARGIN, True, 9)
         sheet.text(
             "English machine translation of the numbered passages",

@@ -55,8 +55,10 @@ optional-dependencies.pyannote = [ "pyannote.audio==3.1.1", "soundfile", "numpy<
 # bundled into the air-gapped build; see whispers.resources.configure_offline_translation.
 optional-dependencies.translate = [ "argostranslate>=1.9,<2" ]
 # Offline OCR for the translation workflow (image/PDF -> text). pytesseract drives
-# a bundled Tesseract binary; pypdfium2 + Pillow handle PDFs and images.
-optional-dependencies.ocr = [ "pytesseract>=0.3.10,<0.4", "pypdfium2>=4,<5", "pillow>=10,<12" ]
+# a bundled Tesseract binary; pypdfium2 + Pillow handle PDFs and images. pypdf
+# adds bookmarks to a side-by-side translation, which pypdfium2 cannot write;
+# it is used when present.
+optional-dependencies.ocr = [ "pytesseract>=0.3.10,<0.4", "pypdfium2>=4,<5", "pillow>=10,<12", "pypdf>=5,<8" ]
 scripts.whispers = "whispers.app:main"
 
 [tool.setuptools.dynamic]

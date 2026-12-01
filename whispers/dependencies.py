@@ -43,6 +43,7 @@ TRACKED_PACKAGES = (
     "argostranslate",
     "pytesseract",
     "pypdfium2",
+    "pypdf",
     "pillow",
     "pyinstaller",
     "huggingface-hub",

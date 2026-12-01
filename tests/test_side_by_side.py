@@ -364,6 +364,28 @@ def test_pictures_that_could_hold_text_are_counted_and_said_not_to_be_read(
     assert "Pictures NOT read: 1, on page(s) 1." in render_text(triage)
 
 
+def test_a_picture_inside_a_group_is_found_where_it_is_drawn(report_pdf, tmp_path):
+    """A report generator often draws a page as a group with a scale and an
+    offset of its own. The picture's place within the group was taken for its
+    place on the page, so its text was looked for, and marked, elsewhere."""
+    import pypdfium2 as pdfium
+
+    inner = pdfium.PdfDocument(str(_with_pictures(report_pdf, tmp_path)))
+    outer = pdfium.PdfDocument.new()
+    page = outer.new_page(612, 792)
+    group = inner.page_as_xobject(0, outer).as_pageobject()
+    group.set_matrix(pdfium.PdfMatrix().scale(0.8, 0.8).translate(60, -150))
+    page.insert_obj(group)
+    page.gen_content()
+    path = tmp_path / "grouped.pdf"
+    outer.save(str(path))
+    outer.close()
+    inner.close()
+    (box,) = read_pdf(path)[0].pictures
+    # (300, 300) to (450, 420), at four-fifths the size, moved right and down.
+    assert box == pytest.approx((300, 90, 420, 186), abs=1)
+
+
 def test_pictures_are_read_when_asked(report_pdf, tmp_path, monkeypatch):
     from whispers import ocr
 

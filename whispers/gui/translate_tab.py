@@ -19,6 +19,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
+from .. import bookmarks, conversations
 from ..documents import parse, parse_pages, remove_page_furniture
 from ..export import side_by_side_docx, text_to_docx, translation_to_docx
 from ..ocr import (
@@ -29,8 +30,8 @@ from ..ocr import (
     tesseract_lang,
 )
 from ..passages import read_pdf, reading_pages
+from ..side_by_side import Triage, translate_pages, write_pdf
 from ..side_by_side import render_text as render_side_by_side
-from ..side_by_side import translate_pages, write_pdf
 from ..textfiles import UnreadableText, read_text
 from ..transcription import CancelledError
 from ..translation import TranslatedDocument, translate_document
@@ -98,6 +99,9 @@ class TranslateTab:
         self.keep_original_var = tk.BooleanVar(value=False)
         self.pdf_output_var = tk.StringVar(value=SIDE_BY_SIDE)
         self.read_pictures_var = tk.BooleanVar(value=False)
+        # What is made of a chat export that holds many conversations.
+        self.list_conversations_var = tk.BooleanVar(value=True)
+        self.split_conversations_var = tk.BooleanVar(value=False)
         self._build()
 
     # -- UI construction ---------------------------------------------------
@@ -277,6 +281,42 @@ class TranslateTab:
                     "again. Use the reading copy for exported emails, which come "
                     "without their transport headers and report fields, or to "
                     "read a letter through."
+                ),
+                wraplength=620,
+                justify="left",
+                style=Style.META,
+            ).pack(anchor="w")
+            ttk.Checkbutton(
+                batch_frame,
+                text=(
+                    "List the conversations of a chat export at the front of the "
+                    "side-by-side PDF, and as a spreadsheet"
+                ),
+                variable=self.list_conversations_var,
+                style=Style.CHECK,
+            ).pack(anchor="w", pady=(SPACE_SM, 0))
+            ttk.Checkbutton(
+                batch_frame,
+                text=(
+                    "Write each conversation on its own as well, in a folder "
+                    "beside the PDF"
+                ),
+                variable=self.split_conversations_var,
+                style=Style.CHECK,
+            ).pack(anchor="w")
+            ttk.Label(
+                batch_frame,
+                text=(
+                    "A report of chats prints one conversation after another, "
+                    "each starting with a box that names its participants. The "
+                    "list shows every box with the pages its conversation is "
+                    "on, and the PDF gets a bookmark for each "
+                    "(<name>.en.conversations.xlsx is the same list, to sort and "
+                    "filter). On its own, each conversation with "
+                    "foreign-language text gets a side-by-side PDF and a text "
+                    "listing, named by its number and participants, in the "
+                    "folder <name>.en.conversations. A file with no such boxes "
+                    "is written as usual."
                 ),
                 wraplength=620,
                 justify="left",
@@ -500,6 +540,11 @@ class TranslateTab:
         )
         if not triage.marked:
             return False, triage.summary() + hint
+        listing = bool(self.list_conversations_var.get())
+        splitting = bool(self.split_conversations_var.get())
+        found = conversations.find(pages, src) if listing or splitting else []
+        if found:
+            conversations.assign(triage, found)
         # The text listing first: it takes a moment, and with it on disk the
         # translation is kept whatever happens to the copies that take longer.
         src.with_name(f"{src.stem}.en.txt").write_text(
@@ -508,21 +553,45 @@ class TranslateTab:
         copy = _side_by_side_copy(src)
         self._set_translate_status(f"Writing {copy.name}…")
         written = f" Written to {copy.name}."
+        # Bookmarks, and rows of the list that lead to their conversations.
+        marking = bool(found) and listing and bookmarks.available()
         try:
             write_pdf(
                 triage,
                 copy,
                 progress=self._set_translate_status,
                 cancelled=self._cancel_event.is_set,
+                contents=listing,
+                links=marking,
             )
+            if marking:
+                self._set_translate_status(f"Adding bookmarks to {copy.name}…")
+                try:
+                    bookmarks.add(copy, triage)
+                except Exception as exc:  # noqa: BLE001 - the PDF is whole without
+                    marking = False
+                    written += (
+                        f" Its bookmarks could not be added ({friendly_error(exc)})."
+                    )
         except CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - the other copies still get written
             # An earlier run's copy would pass for this one's.
             copy.unlink(missing_ok=True)
+            triage.placed = {}
+            marking = False
             written = (
                 f" {copy.name} could not be written ({friendly_error(exc)}). "
                 f"Every passage is in {src.stem}.en.txt and {_word_copy(src).name}."
+            )
+        if found:
+            written += self._write_conversations(
+                src, triage, listing and copy.exists(), marking, splitting
+            )
+        elif splitting:
+            written += (
+                " No conversations were found in it to write on their own: "
+                "nothing in it starts with a line naming the participants."
             )
         self._set_translate_status(f"Writing {_word_copy(src).name}…")
         side_by_side_docx(
@@ -532,6 +601,55 @@ class TranslateTab:
             cancelled=self._cancel_event.is_set,
         )
         return True, triage.summary() + hint + written
+
+    def _write_conversations(
+        self, src: Path, triage: Triage, in_pdf: bool, marked: bool, splitting: bool
+    ) -> str:
+        """Write the list of conversations and, if asked, each on its own.
+
+        Returns what to say about it. ``in_pdf`` is whether the list is also
+        at the front of the side-by-side PDF, and ``marked`` whether that
+        PDF has a bookmark for each.
+        """
+        count = sum(1 for c in triage.conversations if c.number)
+        listing = bool(self.list_conversations_var.get())
+        said: List[str] = []
+        files: Optional[Dict[int, Path]] = None
+        try:
+            if splitting:
+                folder = _conversations_folder(src)
+                files = conversations.write_folder(
+                    triage,
+                    folder,
+                    progress=self._set_translate_status,
+                    cancelled=self._cancel_event.is_set,
+                )
+                conversations.write_list(triage, folder / "conversations.xlsx", files)
+                size = sum(f.stat().st_size for f in folder.iterdir() if f.is_file())
+                said.append(
+                    f"the {len(files)} with foreign-language text are each "
+                    f"written on their own in the folder {folder.name} "
+                    f"({_size(size)})"
+                )
+            if listing:
+                sheet = conversations.write_list(
+                    triage, _conversations_list(src), files
+                )
+                where = "in "
+                if in_pdf:
+                    marks = " (with bookmarks)" if marked else ""
+                    where = (
+                        f"at the front of {_side_by_side_copy(src).name}{marks} and in "
+                    )
+                said.insert(0, f"listed {where}{sheet.name}")
+        except CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the translation itself is written
+            return (
+                f" {count} conversations were found, but they could not all be "
+                f"written out ({friendly_error(exc)})."
+            )
+        return f" {count} conversations found: {'; '.join(said)}."
 
     def _removed_from(self, text: str) -> List[str]:
         """The page headers and footers left out of ``text`` when it was extracted.
@@ -627,6 +745,8 @@ class TranslateTab:
             "keep_original": bool(self.keep_original_var.get()),
             "pdf_output": self.pdf_output_var.get(),
             "read_pictures": bool(self.read_pictures_var.get()),
+            "list_conversations": bool(self.list_conversations_var.get()),
+            "split_conversations": bool(self.split_conversations_var.get()),
         }
 
     def apply_settings(self, data: Dict[str, object]) -> None:
@@ -635,12 +755,23 @@ class TranslateTab:
         if output in (SIDE_BY_SIDE, READING_COPY):
             self.pdf_output_var.set(str(output))
         self.read_pictures_var.set(bool(data.get("read_pictures", False)))
+        self.list_conversations_var.set(bool(data.get("list_conversations", True)))
+        self.split_conversations_var.set(bool(data.get("split_conversations", False)))
 
     def _writes_side_by_side(self, src: Path) -> bool:
         return (
             self._ocr_available
             and is_pdf(src)
             and self.pdf_output_var.get() == SIDE_BY_SIDE
+        )
+
+    def _outputs_of(self, src: Path) -> List[Path]:
+        """What translating ``src`` would write, as this page is set."""
+        return _outputs(
+            src,
+            self._writes_side_by_side(src),
+            listing=bool(self.list_conversations_var.get()),
+            splitting=bool(self.split_conversations_var.get()),
         )
 
     def _translate_paste_in_thread(self) -> None:
@@ -689,10 +820,7 @@ class TranslateTab:
         files = list(self._translate_files)
         # Existing translations were overwritten without a word.
         existing = [
-            out
-            for src in files
-            for out in _outputs(src, self._writes_side_by_side(src))
-            if out.exists()
+            out for src in files for out in self._outputs_of(src) if out.exists()
         ]
         keep: Set[Path] = set()
         if existing:
@@ -700,7 +828,7 @@ class TranslateTab:
                 "Replace existing translations?",
                 f"{len(existing)} file(s) this would write already exist, for "
                 f"example {existing[0].name}.\n\nYes replaces them. No leaves "
-                "them and skips those recordings. Cancel stops here.",
+                "them and skips those files. Cancel stops here.",
                 icon="warning",
                 default="no",
                 parent=active_window(self.root),
@@ -711,10 +839,7 @@ class TranslateTab:
                 keep = {
                     src
                     for src in files
-                    if any(
-                        o.exists()
-                        for o in _outputs(src, self._writes_side_by_side(src))
-                    )
+                    if any(o.exists() for o in self._outputs_of(src))
                 }
         self._start(self._translate_files_worker, files, keep)
 
@@ -966,16 +1091,52 @@ def _pages_to_read(
     return extract_pages(src, lang=lang, progress=progress, cancelled=cancelled)
 
 
-def _outputs(src: Path, side_by_side: bool = False) -> List[Path]:
-    """The files translating ``src`` writes beside it."""
+def _outputs(
+    src: Path,
+    side_by_side: bool = False,
+    *,
+    listing: bool = False,
+    splitting: bool = False,
+) -> List[Path]:
+    """The files translating ``src`` writes beside it.
+
+    ``listing`` and ``splitting`` are what is made of a side-by-side PDF's
+    conversations, should it hold any: the list, and the folder of each on
+    its own.
+    """
     if is_ocr_file(src):
         out = [
             src.with_name(f"{src.stem}.ocr.txt"),
             src.with_name(f"{src.stem}.en.txt"),
             _word_copy(src),
         ]
-        return out + [_side_by_side_copy(src)] if side_by_side else out
+        if side_by_side:
+            out.append(_side_by_side_copy(src))
+            if listing:
+                out.append(_conversations_list(src))
+            if splitting:
+                out.append(_conversations_folder(src))
+        return out
     return [src.with_name(f"{src.stem}.en{src.suffix}")]
+
+
+def _conversations_list(src: Path) -> Path:
+    """Where the list of a chat export's conversations is written."""
+    return src.with_name(f"{src.stem}.en.conversations.xlsx")
+
+
+def _conversations_folder(src: Path) -> Path:
+    """Where each conversation of a chat export is written on its own."""
+    return src.with_name(f"{src.stem}.en.conversations")
+
+
+def _size(count: int) -> str:
+    """A number of bytes in words: "640 KB", "12 MB", "1.4 GB"."""
+    if count < 1024 * 1024:
+        return f"{max(1, round(count / 1024))} KB"
+    if count < 1024**3:
+        return f"{round(count / 1024**2)} MB"
+    return f"{count / 1024**3:.1f} GB"
 
 
 def _side_by_side_copy(src: Path) -> Path:

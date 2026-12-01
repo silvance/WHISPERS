@@ -222,6 +222,13 @@ def gather() -> List[Check]:
     # --- UX add-ons ---
     checks.append(
         Check(
+            "PDF bookmarks (pypdf)",
+            _installed("pypdf"),
+            "installed" if _installed("pypdf") else "not installed",
+        )
+    )
+    checks.append(
+        Check(
             "Word export (python-docx)",
             _installed("docx"),
             "installed" if _installed("docx") else "not installed",
