@@ -1162,6 +1162,23 @@ def _reads_as_language(text: str) -> bool:
     return lower >= _MIN_PLAIN_WORDS and len(words) >= _MIN_WORD_SHARE * pieces
 
 
+def _without_names(text: str) -> str:
+    """``text`` without the capitalised words after its first: its names.
+
+    A name says nothing about the language of the words round it, and a
+    detector goes by it all the same: with German found elsewhere in a
+    document, "Seen by" beside a German surname was taken for German. The
+    first word is kept, since a sentence starts with a capital.
+    """
+    kept = []
+    for place, piece in enumerate(text.split()):
+        core = piece.strip(_WORD_EDGES)
+        named = place > 0 and _WORD.fullmatch(core) and core.istitle()
+        if not named:
+            kept.append(piece)
+    return " ".join(kept)
+
+
 def _reads_as_text(text: str) -> bool:
     """Whether a short Latin-script line is worth asking the detector about.
 
@@ -1214,8 +1231,8 @@ def latin_languages(
             code = plainly(text) if _reads_as_language(text) else None
             if code is not None:
                 present.add(code)
-        elif _reads_as_text(text):
-            short.append(text)
+        elif _reads_as_text(_without_names(text)):
+            short.append(_without_names(text))
     together = ". ".join(short)
     if _latin_letters(together) >= _SHORT_TOGETHER_LETTERS:
         present |= {code for code, share in detect(together) if share >= _SHORT_SHARE}
@@ -1309,8 +1326,9 @@ def choose_language(
             guesses = list(detect(text))
             if guesses and guesses[0][1] >= _LATIN_MIN_CONFIDENCE:
                 code = guesses[0][0]
-        if code is None and present and _reads_as_text(text):
-            guesses = list(detect(text, sorted(present | {"en"})))
+        words = _without_names(text)
+        if code is None and present and _reads_as_text(words):
+            guesses = list(detect(words, sorted(present | {"en"})))
             if guesses and guesses[0][1] >= _LATIN_MIN_CONFIDENCE:
                 code = guesses[0][0]
         if code is None or code == "en":

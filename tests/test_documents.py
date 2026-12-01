@@ -541,6 +541,36 @@ def test_headers_and_lists_of_names_are_not_taken_for_a_language():
     ) == (None, "de")
 
 
+def test_a_name_is_not_taken_for_the_language_it_sounds_like():
+    """A report's sender with a German surname was marked as German text."""
+
+    def by_its_names(text, among=None):
+        # As a detector does: German for anything with a German name in it,
+        # as well as for German words.
+        named = any(name in text for name in ("Brandt", "Schneider"))
+        worded = any(word in text.split() for word in ("um", "am", "mit"))
+        return [("de", 0.99)] if named or worded else [("en", 0.99)]
+
+    def choose(text, present):
+        return choose_language(
+            text, forced=None, installed=INSTALLED, detect=by_its_names, present=present
+        )
+
+    for present in (set(), {"de"}):
+        for text in (
+            "Hans Brandt",
+            "Brandt, Hans",
+            "Hans Brandt <hbrandt@example.net>",
+            "Hans Brandt <hbrandt@example.net>; Jurgen Schneider <js@example.org>",
+            # A few English words beside the name, with German found elsewhere.
+            "Seen by Jurgen Schneider",
+            "Of interest Hans Brandt",
+        ):
+            assert choose(text, present) == (None, ""), (text, present)
+    # Words in German are still German, whatever names stand among them.
+    assert choose("Morgen um neun am Bahnhof mit Hans Brandt", {"de"}) == (None, "de")
+
+
 # -- choose_language ---------------------------------------------------------------
 
 
