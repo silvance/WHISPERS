@@ -514,8 +514,9 @@ When translation packs are bundled (or `argostranslate` is installed), a
 **Translate** tab appears for turning foreign text into English, fully offline.
 Pick the source language under **From** — or **Auto-detect language**, which
 identifies it for you (via `langdetect`) — then either paste text and click
-**Translate**, or add files under **Translate files (batch)** to write a
-`<name>.en.<ext>` beside each original.
+**Translate**, or add files under **Translate files (batch)**. A text file is
+translated to `<name>.en.txt` beside it; everything written for a PDF or an
+image goes into a folder of its own beside the original, `<name> translation`.
 
 Each paragraph is routed on its own, by its script first: foreign paragraphs
 are translated, while English, names and numbers are left exactly as written.
@@ -592,7 +593,10 @@ an unreviewed machine translation for triage, not a certified translation.
 (`.png`, `.jpg`, …) and PDFs: each is read with [Tesseract](https://github.com/tesseract-ocr/tesseract)
 (digital PDFs use their embedded text; scans are rendered and OCR'd), the
 extracted text is saved as `<name>.ocr.txt`, and its translation as
-`<name>.en.txt` and `<name>.en.docx`. For a single file, **Extract from
+`<name>.en.txt` and `<name>.en.docx`. The Word copy, the text listing beside
+a side-by-side PDF and the extracted text each have a tick box: none is
+needed for the translation, and a cleared box means a file that is never
+written. For a single file, **Extract from
 image/PDF…** drops the text into the paste box so you can fix OCR errors before
 translating. Under Auto-detect, each scanned page is read in English first, and
 the lines English OCR could not read are tried in this copy's other scripts.

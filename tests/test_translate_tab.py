@@ -164,10 +164,98 @@ def test_a_batch_pdf_gets_a_text_and_a_word_reading_copy(page):
     tab._add_translate_paths([src])
     tab._translate_files_in_thread()
     _settle(root)
-    assert (tmp_path / "export.ocr.txt").read_text(encoding="utf-8").startswith(BANNER)
-    assert "Email 1 of 3" in (tmp_path / "export.en.txt").read_text(encoding="utf-8")
-    assert (tmp_path / "export.en.docx").exists()
+    # Everything written for the file is in a folder of its own beside it.
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "export translation",
+        "export.pdf",
+    ]
+    folder = tmp_path / "export translation"
+    assert (folder / "export.ocr.txt").read_text(encoding="utf-8").startswith(BANNER)
+    assert "Email 1 of 3" in (folder / "export.en.txt").read_text(encoding="utf-8")
+    assert (folder / "export.en.docx").exists()
     assert tab.translate_status_var.get() == "Done: translated 1, extracted 1"
+
+
+def test_a_reading_copy_without_the_copies_that_were_not_asked_for(page):
+    tab, root, tmp_path, module = page
+    tab.pdf_output_var.set(module.READING_COPY)
+    tab.word_copy_var.set(False)
+    tab.extracted_text_var.set(False)
+    src = tmp_path / "export.pdf"
+    src.write_bytes(b"%PDF-1.4 stand-in")
+    tab._translate_files_worker([src], set())
+    _settle(root)
+    # The reading copy is the text itself, so that is always written.
+    folder = tmp_path / "export translation"
+    assert [p.name for p in folder.iterdir()] == ["export.en.txt"]
+    assert tab.translate_status_var.get() == "Done: translated 1"
+
+
+def test_nothing_is_left_behind_for_a_file_with_nothing_to_translate(page, monkeypatch):
+    tab, root, tmp_path, module = page
+    monkeypatch.setattr(
+        module, "_pages_to_read", lambda *a, **k: ["Nothing but English here."]
+    )
+    tab.pdf_output_var.set(module.READING_COPY)
+    tab.extracted_text_var.set(False)
+    src = tmp_path / "export.pdf"
+    src.write_bytes(b"%PDF-1.4 stand-in")
+    tab._translate_files_worker([src], set())
+    _settle(root)
+    assert [p.name for p in tmp_path.iterdir()] == ["export.pdf"]
+    assert tab.translate_status_var.get() == "Done: skipped 1 (see Result)"
+    assert "export.pdf: " in _output(tab)
+    # With the text as it was read asked for, that is what there is.
+    tab.extracted_text_var.set(True)
+    tab._translate_files_worker([src], set())
+    _settle(root)
+    folder = tmp_path / "export translation"
+    assert [p.name for p in folder.iterdir()] == ["export.ocr.txt"]
+    assert tab.translate_status_var.get() == "Done: extracted 1"
+
+
+def test_the_text_as_read_is_always_written_when_only_reading_english(page):
+    tab, root, tmp_path, module = page
+    tab._translate_lang_codes[module.ENGLISH_LABEL] = "en"
+    tab.translate_from_var.set(module.ENGLISH_LABEL)
+    tab.pdf_output_var.set(module.READING_COPY)
+    tab.extracted_text_var.set(False)
+    src = tmp_path / "export.pdf"
+    src.write_bytes(b"%PDF-1.4 stand-in")
+    tab._translate_files_worker([src], set())
+    _settle(root)
+    # There is nothing to translate from English: the text is the result.
+    assert (tmp_path / "export translation" / "export.ocr.txt").exists()
+
+
+def test_what_a_file_would_write_follows_what_was_asked_for(page):
+    from pathlib import Path
+
+    _, _, _, module = page
+    src = Path("case") / "report.pdf"
+    folder = Path("case") / "report translation"
+    assert module._outputs(src, True) == [
+        folder / "report.ocr.txt",
+        folder / "report.en.docx",
+        folder / "report.en.pdf",
+        folder / "report.en.txt",
+    ]
+    assert module._outputs(src, True, word=False, text=False, extracted=False) == [
+        folder / "report.en.pdf"
+    ]
+    assert module._outputs(src, True, listing=True, splitting=True)[-2:] == [
+        folder / "report.en.conversations.xlsx",
+        folder / "conversations",
+    ]
+    # A reading copy is text, whether or not a listing was asked for.
+    assert module._outputs(src, text=False, extracted=False) == [
+        folder / "report.en.docx",
+        folder / "report.en.txt",
+    ]
+    # A text file has one translation, which stays beside it.
+    assert module._outputs(Path("case") / "notes.txt") == [
+        Path("case") / "notes.en.txt"
+    ]
 
 
 def test_a_batch_pdf_is_written_side_by_side(page, report_pdf, monkeypatch):
@@ -191,9 +279,18 @@ def test_a_batch_pdf_is_written_side_by_side(page, report_pdf, monkeypatch):
     tab._add_translate_paths([report_pdf])
     tab._translate_files_in_thread()
     _settle(root)
-    folder = report_pdf.parent
-    for name in ("report.ocr.txt", "report.en.txt", "report.en.docx", "report.en.pdf"):
-        assert (folder / name).exists(), name
+    # One folder beside the original holds everything written for it.
+    assert sorted(p.name for p in report_pdf.parent.iterdir()) == [
+        "report translation",
+        "report.pdf",
+    ]
+    folder = report_pdf.parent / "report translation"
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "report.en.docx",
+        "report.en.pdf",
+        "report.en.txt",
+        "report.ocr.txt",
+    ]
     assert "[1] Spanish" in (folder / "report.en.txt").read_text(encoding="utf-8")
     assert tab.translate_status_var.get() == (
         "Done: translated 1, extracted 1 (see Result)"
@@ -201,7 +298,53 @@ def test_a_batch_pdf_is_written_side_by_side(page, report_pdf, monkeypatch):
     assert _output(tab) == (
         "Found:\n\nreport.pdf: Foreign-language text on 2 of 3 page(s). "
         "Translated 1 passage(s) of Spanish. No language pack for French: "
-        "marked, not translated. Written to report.en.pdf."
+        'marked, not translated. Written to report.en.pdf, in the folder "report '
+        'translation".'
+    )
+
+
+def test_only_the_copies_asked_for_are_written_beside_the_pdf(
+    page, report_pdf, monkeypatch
+):
+    tab, root, _, module = page
+    _stand_in_translation(module, monkeypatch)
+    tab._translate_lang_codes["Spanish"] = "es"
+    for box in (
+        tab.word_copy_var,
+        tab.text_listing_var,
+        tab.extracted_text_var,
+        tab.list_conversations_var,
+    ):
+        box.set(False)
+    tab._translate_files_worker([report_pdf], set())
+    _settle(root)
+    folder = report_pdf.parent / "report translation"
+    assert [p.name for p in folder.iterdir()] == ["report.en.pdf"]
+    assert tab.translate_status_var.get() == "Done: translated 1 (see Result)"
+    assert [p.name for p in tab._outputs_of(report_pdf)] == ["report.en.pdf"]
+
+
+def test_the_listing_is_written_unasked_when_the_pdf_cannot_be(
+    page, report_pdf, monkeypatch
+):
+    tab, root, _, module = page
+    _stand_in_translation(module, monkeypatch)
+    tab._translate_lang_codes["Spanish"] = "es"
+
+    def fails(*args, **kwargs):
+        raise RuntimeError("Could not copy the pages of the original.")
+
+    monkeypatch.setattr(module, "write_pdf", fails)
+    for box in (tab.word_copy_var, tab.text_listing_var, tab.extracted_text_var):
+        box.set(False)
+    tab._translate_files_worker([report_pdf], set())
+    _settle(root)
+    # A translation that took hours is not lost with the one copy asked for.
+    folder = report_pdf.parent / "report translation"
+    assert [p.name for p in folder.iterdir()] == ["report.en.txt"]
+    assert "[1] Spanish" in (folder / "report.en.txt").read_text(encoding="utf-8")
+    assert _output(tab).endswith(
+        'Every passage is in report.en.txt, in the folder "report translation".'
     )
 
 
@@ -229,7 +372,8 @@ def test_the_other_copies_are_written_when_the_pdf_cannot_be(
 
     monkeypatch.setattr(module, "write_pdf", fails)
     tab._translate_lang_codes["Spanish"] = "es"
-    folder = report_pdf.parent
+    folder = report_pdf.parent / "report translation"
+    folder.mkdir()
     (folder / "report.en.pdf").write_bytes(b"an earlier run's copy")
     tab._add_translate_paths([report_pdf])
     tab._translate_files_worker([report_pdf], set())
@@ -240,7 +384,10 @@ def test_the_other_copies_are_written_when_the_pdf_cannot_be(
     assert "[1] Spanish" in (folder / "report.en.txt").read_text(encoding="utf-8")
     assert (folder / "report.en.docx").exists()
     assert "report.en.pdf could not be written" in _output(tab)
-    assert "Every passage is in report.en.txt and report.en.docx." in _output(tab)
+    assert _output(tab).endswith(
+        "Every passage is in report.en.txt and report.en.docx, in the folder "
+        '"report translation".'
+    )
 
 
 def _stand_in_translation(module, monkeypatch):
@@ -272,10 +419,10 @@ def test_the_conversations_of_a_chat_export_are_listed_and_written_out(
     tab._add_translate_paths([chats_pdf])
     tab._translate_files_in_thread()
     _settle(root)
-    folder = chats_pdf.parent
+    folder = chats_pdf.parent / "chats translation"
     assert (folder / "chats.en.pdf").exists()
     assert (folder / "chats.en.conversations.xlsx").exists()
-    each = folder / "chats.en.conversations"
+    each = folder / "conversations"
     names = sorted(p.name for p in each.iterdir())
     assert names[0] == "001 +15550100 Hans Brandt, owner_01 Alex Morgan (owner).pdf"
     assert names[-1] == "conversations.xlsx" and len(names) == 7
@@ -285,12 +432,12 @@ def test_the_conversations_of_a_chat_export_are_listed_and_written_out(
     assert (
         f" 4 conversations found: listed at the front of chats.en.pdf{marks} and "
         "in chats.en.conversations.xlsx; the 3 with foreign-language text are "
-        "each written on their own in the folder chats.en.conversations ("
+        "each written on their own in the folder conversations ("
     ) in _output(tab)
     # Run again, what it wrote is asked about before it is replaced.
     assert {p.name for p in tab._outputs_of(chats_pdf)} >= {
         "chats.en.conversations.xlsx",
-        "chats.en.conversations",
+        "conversations",
     }
 
 
@@ -308,11 +455,14 @@ def test_the_pdf_is_kept_when_its_bookmarks_cannot_be_added(
     monkeypatch.setattr(module.bookmarks, "add", fails)
     tab._translate_files_worker([chats_pdf], set())
     _settle(root)
-    folder = chats_pdf.parent
+    folder = chats_pdf.parent / "chats translation"
     assert (folder / "chats.en.pdf").exists()
     assert (folder / "chats.en.conversations.xlsx").exists()
     said = _output(tab)
-    assert "Written to chats.en.pdf. Its bookmarks could not be added (" in said
+    assert (
+        'Written to chats.en.pdf, in the folder "chats translation". Its '
+        "bookmarks could not be added ("
+    ) in said
     assert "The file has more parts than can be read.)." in said
     # And the list is not said to have bookmarks.
     assert said.endswith(
@@ -331,10 +481,10 @@ def test_a_chat_export_is_written_as_before_with_both_boxes_cleared(
     tab._add_translate_paths([chats_pdf])
     tab._translate_files_worker([chats_pdf], set())
     _settle(root)
-    folder = chats_pdf.parent
+    folder = chats_pdf.parent / "chats translation"
     assert (folder / "chats.en.pdf").exists()
     assert not (folder / "chats.en.conversations.xlsx").exists()
-    assert not (folder / "chats.en.conversations").exists()
+    assert not (folder / "conversations").exists()
     assert "Conversation" not in (folder / "chats.en.txt").read_text(encoding="utf-8")
     assert "conversations" not in _output(tab)
 
@@ -349,13 +499,14 @@ def test_a_file_with_no_conversations_says_so_when_asked_to_write_them_out(
     tab._add_translate_paths([report_pdf])
     tab._translate_files_worker([report_pdf], set())
     _settle(root)
-    folder = report_pdf.parent
+    folder = report_pdf.parent / "report translation"
     assert (folder / "report.en.pdf").exists()
-    assert not (folder / "report.en.conversations").exists()
+    assert not (folder / "conversations").exists()
     assert not (folder / "report.en.conversations.xlsx").exists()
     assert _output(tab).endswith(
-        "Written to report.en.pdf. No conversations were found in it to write on "
-        "their own: nothing in it starts with a line naming the participants."
+        'Written to report.en.pdf, in the folder "report translation". No '
+        "conversations were found in it to write on their own: nothing in it "
+        "starts with a line naming the participants."
     )
 
 
@@ -366,6 +517,9 @@ def test_settings_are_remembered(page):
             "keep_original": True,
             "pdf_output": module.READING_COPY,
             "read_pictures": True,
+            "word_copy": False,
+            "text_listing": False,
+            "extracted_text": False,
             "list_conversations": False,
             "split_conversations": True,
         }
@@ -374,6 +528,9 @@ def test_settings_are_remembered(page):
         "keep_original": True,
         "pdf_output": module.READING_COPY,
         "read_pictures": True,
+        "word_copy": False,
+        "text_listing": False,
+        "extracted_text": False,
         "list_conversations": False,
         "split_conversations": True,
     }
@@ -382,6 +539,8 @@ def test_settings_are_remembered(page):
     assert tab.get_settings()["read_pictures"] is False
     assert tab.get_settings()["list_conversations"] is True
     assert tab.get_settings()["split_conversations"] is False
+    for copy in ("word_copy", "text_listing", "extracted_text"):
+        assert tab.get_settings()[copy] is True
 
 
 def test_time_left_reads_in_words(page):
