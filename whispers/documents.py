@@ -140,7 +140,10 @@ _LABELS: Dict[str, str] = {
     "timestamp": "Date",
     "date/time": "Date",
     "sent date/time": "Sent",
+    "submitted date/time": "Sent",
+    "delivered date/time": "Delivered",
     "received date/time": "Date",
+    "sender name": "From",
     "to": "To",
     "recipient": "To",
     "recipients": "To",
@@ -208,7 +211,17 @@ _FIELD_AT_END = re.compile(
 )
 # The order an email's fields are shown in, whatever order they were printed
 # in: when, from whom, to whom, about what.
-_SHOWN_ORDER = ("Date", "Sent", "From", "To", "Cc", "Bcc", "Reply-To", "Subject")
+_SHOWN_ORDER = (
+    "Date",
+    "Sent",
+    "Delivered",
+    "From",
+    "To",
+    "Cc",
+    "Bcc",
+    "Reply-To",
+    "Subject",
+)
 # Fields whose value can run onto the next lines (long address lists).
 _LISTS = {"To", "Cc", "Bcc", "Attachments"}
 # A header block has at least two of these.
@@ -289,6 +302,11 @@ _REPORT = {
     "extraction",
     "mailbox",
     "flagged",
+    "folder name",
+    "thread id",
+    "message id",
+    "created date/time",
+    "last modified date/time",
 }
 # Of those, the ones nobody writes in a message: where one follows what an
 # email says, the email has ended.
@@ -305,6 +323,7 @@ _AFTER_BODY = {
     "item id",
     "evidence number",
     "recovery method",
+    "folder name",
 }
 # The label a report puts before what the email says.
 _BODY_LABELS = {
@@ -380,6 +399,19 @@ def _decoded(value: str) -> str:
         return str(make_header(decode_header(value)))
     except Exception:  # noqa: BLE001 - an encoding Python does not know: as written
         return value
+
+
+def is_field_name(text: str) -> bool:
+    """Whether ``text`` alone is the name of a field of an email or a report.
+
+    "Subject", "Sender Name", "Headers", "Item ID": what a report that sets
+    each record out as a table puts in its column of names, with no colon.
+    A note after a dash is part of the name ("Created Date/Time - UTC+00:00").
+    """
+    name = text.split(" - ")[0].strip(" :：-").lower()
+    return (
+        name in _LABELS or name in _REPORT or name in _BODY_LABELS or name in _TRANSPORT
+    )
 
 
 def _left_out_name(line: str, raw: bool = False) -> Optional[str]:
@@ -778,26 +810,27 @@ class _Header:
 
 # A report's "Headers:" block is looked through for its "Body:" label at most
 # this many lines ahead.
-_HEADERS_BLOCK = 400
+_HEADERS_BLOCK = 3000
 
 
 def _headers_block_end(lines: Sequence[str], start: int) -> Optional[int]:
-    """Where the "Body:" label is that ends the "Headers:" block from ``start``.
+    """Where the "Headers:" block from ``start`` ends: the next field of the report.
 
-    A report that prints a message's own headers under a "Headers:" label and
-    what it says under "Body:" has marked both ends of the block. Everything
-    between is header, however it wraps: "designates 220.181.12.11 as
-    permitted sender)" reads like words, and is half of a header. None where
-    no such label follows, or where the block holds text in another script
-    that is not a field, which headers do not.
+    A report that prints a message's own headers under a "Headers:" label
+    follows them with another of its fields: "Body:", or "Priority:" where
+    the body came first. Both ends of the block are then marked, and
+    everything between is header, however it wraps: "designates
+    220.181.12.11 as permitted sender)" reads like words, and is half of a
+    header. None where no such field follows, or where the block holds text
+    in another script that is not a field, which headers do not.
     """
     for index in range(start, min(len(lines), start + _HEADERS_BLOCK)):
         line = lines[index]
         if _body_label(line) is not None:
             return index
-        name = _left_out_name(line)
-        if name is not None and name.lower() in _AFTER_BODY:
-            return None
+        name = (_left_out_name(line) or "").lower()
+        if name in _REPORT and name != "headers":
+            return index
         if _field_match(line) is None and any(
             char_script(ch) not in (None, "latin") for ch in line
         ):
@@ -847,15 +880,24 @@ def _read_header(
             break
         elif _left_out_name(line, raw) is not None:
             name = _left_out_name(line, raw) or ""
-            left_out[name] += 1
             lower = name.lower()
+            if lower == "#" and (fields or left_out):
+                break  # the number of the next record
+            if block_end and index >= block_end:
+                # Past the message's own headers: back among the report's
+                # fields, where a field that comes round again is the next
+                # email's, not a copy.
+                raw, block_end = False, 0
+            left_out[name] += 1
             if lower == "headers":
                 block_end = _headers_block_end(lines, index + 1) or 0
-            if (
-                lower == "headers"
-                or lower in _TRANSPORT
-                or name == "X-…"
-                or lower.startswith(_TRANSPORT_PREFIXES)
+            if lower == "headers" or (
+                lower not in _REPORT
+                and (
+                    lower in _TRANSPORT
+                    or name == "X-…"
+                    or lower.startswith(_TRANSPORT_PREFIXES)
+                )
             ):
                 raw = True
             follows = "left out"
@@ -958,12 +1000,28 @@ def _parse(lines: Sequence[str], pages: Sequence[Optional[int]]) -> List[Section
         labelled = field_label(line) is not None or _left_out_name(line) is not None
         if labelled and index >= quoted_until and trailer(line):
             found = _field_match(line)
+            name = _left_out_name(line) or "Attachments"
+            state = "after"
+            if found is None and name.lower() == "headers":
+                # The message's own headers, printed under what it says: they
+                # are this email's, whatever fields they repeat. Anything they
+                # hold that the report did not give is taken from them.
+                own = _read_header(lines, index, pages)
+                for label, value in own.fields:
+                    have = {shown for shown, _ in current.fields}
+                    timed = have & {"Date", "Sent"}
+                    if label not in have and not (label in ("Date", "Sent") and timed):
+                        current.fields.append((label, value))
+                    else:
+                        own.left_out[label] = own.left_out.get(label, 0) + 1
+                for label, count in own.left_out.items():
+                    current.left_out[label] = current.left_out.get(label, 0) + count
+                index = own.end
+                continue
             if found is not None and not current.value("Attachments"):
                 current.fields.append(found)
             else:
-                name = _left_out_name(line) or "Attachments"
                 current.left_out[name] = current.left_out.get(name, 0) + 1
-            state = "after"
             index += 1
             continue
         if labelled and index >= quoted_until:
@@ -1060,14 +1118,59 @@ def _latin_language(code: str) -> bool:
     )
 
 
+_WORD = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*")
+_WORD_EDGES = ".,;:!?¡¿\"'“”‘’()[]{}«»…"
+# A long Latin-script passage is put to the detector only if at least this
+# many of its words are plain lower-case ones, and words are at least this
+# share of what it holds.
+_MIN_PLAIN_WORDS = 4
+_MIN_WORD_SHARE = 0.5
+
+
+def _plain_words(text: str) -> Tuple[List[str], int]:
+    """The words in ``text`` written as words are, and how many pieces it has.
+
+    Letters only, in lower case or with a capital first: "mañana", "Treffen",
+    "O'Brien". Not an address, a number, an identifier ("X-MS-Exchange-
+    AuthAs") or a run of encoded data ("RXhhbXBsZURh").
+    """
+    pieces = text.split()
+    words = []
+    for piece in pieces:
+        core = piece.strip(_WORD_EDGES)
+        if (
+            core
+            and len(core) <= 24
+            and _WORD.fullmatch(core)
+            and (core.islower() or core.istitle())
+        ):
+            words.append(core)
+    return words, len(pieces)
+
+
+def _reads_as_language(text: str) -> bool:
+    """Whether a Latin-script passage reads as sentences in some language.
+
+    A detector names a language for anything in Latin letters. Asked about
+    the transport headers of an email it called "RXhhbXBsZURhdGFPbmx5Tm90"
+    Croatian and "ucf:0;jmr:0;auth:0;dest:I;ENG:(100001)" German, and a
+    report's column of names and addresses German too. Sentences have
+    ordinary lower-case words in them, and mostly words.
+    """
+    words, pieces = _plain_words(text)
+    lower = sum(1 for word in words if word.islower())
+    return lower >= _MIN_PLAIN_WORDS and len(words) >= _MIN_WORD_SHARE * pieces
+
+
 def _reads_as_text(text: str) -> bool:
     """Whether a short Latin-script line is worth asking the detector about.
 
     One word is not, unless it has a letter English does not use. Nor is a
-    line with every word capitalised: a name, or the label of a field.
+    line with every word capitalised (a name, or the label of a field), or
+    one that is mostly not words at all (see :func:`_plain_words`).
     """
-    words = re.findall(r"[^\W\d_]+", text)
-    if not words:
+    words, pieces = _plain_words(text)
+    if not words or len(words) < _MIN_WORD_SHARE * pieces:
         return False
     if len(words) == 1:
         return _accented(words[0])
@@ -1108,10 +1211,10 @@ def latin_languages(
         if dominant_script(text) != "latin":
             continue
         if _latin_letters(text) >= _LATIN_MIN_LETTERS:
-            code = plainly(text)
+            code = plainly(text) if _reads_as_language(text) else None
             if code is not None:
                 present.add(code)
-        else:
+        elif _reads_as_text(text):
             short.append(text)
     together = ". ".join(short)
     if _latin_letters(together) >= _SHORT_TOGETHER_LETTERS:
@@ -1202,7 +1305,7 @@ def choose_language(
         if detect is None:
             return None, ""
         code: Optional[str] = None
-        if _latin_letters(text) >= _LATIN_MIN_LETTERS:
+        if _latin_letters(text) >= _LATIN_MIN_LETTERS and _reads_as_language(text):
             guesses = list(detect(text))
             if guesses and guesses[0][1] >= _LATIN_MIN_CONFIDENCE:
                 code = guesses[0][0]

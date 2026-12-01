@@ -527,10 +527,16 @@ recording containing that person speaking for more than three seconds.
 - [ ] Side by side, short messages: batch a chat export in a Latin-letter
       language (Spanish, French). Short messages are marked, and English
       messages, names and column labels are not.
-- [ ] Side by side, pictures: batch a report with screenshots in it. The first
-      page and Result say how many pictures were not read. With **also read
-      the text in pictures** ticked, text in a clear screenshot is marked on
-      the picture and translated.
+- [ ] Pictures: batch a report with small screenshots in it. The first page
+      and Result say how many pictures were not read. With **Read the text in
+      every picture, small ones too** ticked, text in a clear screenshot is
+      marked on the picture and translated.
+- [ ] Emails from AXIOM: batch a PDF report of emails whose bodies are in
+      another language, with **From** on Auto-detect. Side by side, each body
+      is highlighted and translated, and no line of the Headers is marked as
+      a language. As a **Reading copy**, each email shows its sent and
+      delivered times, sender, recipients, subject and body, and none of its
+      Headers.
 - [ ] The first page of a side-by-side PDF says what it cannot see.
 
 ## Dialogs

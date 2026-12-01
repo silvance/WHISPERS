@@ -159,3 +159,106 @@ def test_a_picture_cut_out_of_a_page_keeps_its_place_on_it():
     assert passage.box == pytest.approx(
         (630 * 0.24, 792 - 420 * 0.24, 930 * 0.24, 792 - 360 * 0.24)
     )
+
+
+# -- A table of field names and values --------------------------------------------
+
+
+def _cell(text, left, top, size=8.0, right=None):
+    """A line of a table: its text, where it starts (or ends) and how high it is."""
+    from whispers.passages import _Segment
+
+    width = len(text) * size * 0.5
+    if right is not None:
+        left = right - width
+    return _Segment(text, (left, top - size, left + width, top), size)
+
+
+def _record_page():
+    """A page as AXIOM sets a record out: names against the values, no colons."""
+    names = [
+        ("Tags", 700),
+        ("Sender Name", 688),
+        ("Subject", 676),
+        ("Created Date/Time -", 664),
+        ("UTC+00:00 (M/d/yyyy)", 655),
+        ("Body", 640),
+        ("Headers", 600),
+    ]
+    values = [
+        ("Of interest", 700),
+        ("Karim Haddad <k.haddad@example.net>", 688),
+        ("Fwd: study notes", 676),
+        ("3/9/2026 8:40:02.000 AM", 664),
+        ("Nos vemos el jueves en la oficina.", 640),
+        ("Trae todos los documentos.", 629),
+        ("Received: from mail.example.net by mx.example.org;", 600),
+        ("Mon, 2 Mar 2026 09:15:34 +0000", 590),
+    ]
+    return (
+        [_cell("Outlook Emails", 72, 740), _cell("Record 1", 24, 715)]
+        + [_cell(text, 0, top, right=165) for text, top in names]
+        + [_cell(text, 178, top) for text, top in values]
+        + [_cell("CASE-0000 | Examiner | Monday, November 16, 2026", 72, 40)]
+    )
+
+
+def test_a_table_of_field_names_and_values_is_read_as_name_and_value_lines():
+    from whispers.passages import _Table
+
+    table = _Table()
+    page = _record_page()
+    assert table.find(page)
+    assert table.lines(page) == [
+        "Outlook Emails",
+        "#: 1",
+        "Tags: Of interest",
+        "Sender Name: Karim Haddad <k.haddad@example.net>",
+        "Subject: Fwd: study notes",
+        # A name set on two lines is one name; its note goes with the value.
+        "Created Date/Time: 3/9/2026 8:40:02.000 AM, UTC+00:00 (M/d/yyyy)",
+        "Body: Nos vemos el jueves en la oficina.",
+        "Trae todos los documentos.",
+        "Headers: Received: from mail.example.net by mx.example.org;",
+        "Mon, 2 Mar 2026 09:15:34 +0000",
+        "CASE-0000 | Examiner | Monday, November 16, 2026",
+    ]
+    # The next page carries the headers on under the same name, said again.
+    more = [
+        _cell("Headers", 0, 700, right=165),
+        _cell("X-Mailer: Example Mail 1.0", 178, 700),
+        _cell("Priority", 0, 680, right=165),
+        _cell("Normal", 178, 680),
+    ]
+    assert table.find(more)
+    assert table.lines(more) == ["X-Mailer: Example Mail 1.0", "Priority: Normal"]
+
+
+def test_the_values_of_one_row_are_not_joined_to_the_next_rows():
+    """Set one under another, aligned and in the same script, a report's
+    values looked like the lines of one paragraph."""
+    from whispers.passages import _Table
+
+    page = _record_page()
+    stacked = [p.text for p in group(page, page=0) if "Karim" in p.text]
+    assert stacked != [
+        "Karim Haddad <k.haddad@example.net>"
+    ]  # joined to its neighbours
+    table = _Table()
+    assert table.find(page)
+    apart = [p.text for p in group(page, page=0, breaks=table.row_tops(page))]
+    assert "Karim Haddad <k.haddad@example.net>" in apart
+    assert "Of interest" in apart and "Fwd: study notes" in apart
+    # The lines of one value still are.
+    assert "Nos vemos el jueves en la oficina. Trae todos los documentos." in apart
+
+
+def test_a_page_of_ordinary_text_is_not_taken_for_a_table():
+    from whispers.passages import _Table
+
+    page = [
+        _cell("Subject", 72, 700),
+        _cell("The meeting is moved to Thursday at nine.", 72, 688),
+        _cell("Bring the documents with you.", 72, 676),
+    ]
+    assert not _Table().find(page)

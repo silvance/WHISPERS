@@ -57,7 +57,7 @@ def page(tmp_path, monkeypatch):
             translate_document, translator_for=Fake, detect=lambda _: [("en", 0.99)]
         ),
     )
-    monkeypatch.setattr(translate_tab, "extract_pages", lambda *a, **k: list(PAGES))
+    monkeypatch.setattr(translate_tab, "_pages_to_read", lambda *a, **k: list(PAGES))
     # Workers hand back through root.after, which Tk allows from another
     # thread only inside a running main loop; run them in line here.
     monkeypatch.setattr(translate_tab.threading, "Thread", InlineThread)

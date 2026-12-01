@@ -406,6 +406,141 @@ def test_labels_in_chinese_and_russian_and_a_notice_that_is_not_an_email():
     assert not notice.is_email and len(notice.paragraphs) == 4
 
 
+# -- a report that sets each record out as a table ------------------------------
+
+# One email as AXIOM sets it out, made up, after its two columns have been
+# put together as "Name: value" lines: what it says comes before its own
+# headers, and the report's last fields follow them.
+_TABLE_EMAILS = """Outlook Emails
+#: 1
+Tags: Of interest
+Sender Name: Karim Haddad <k.haddad@example.net>
+Recipients: Jordan Miller <jordan.miller@example.org>
+Subject: موعد الاجتماع
+Created Date/Time: 3/9/2026 8:40:02.000 AM, UTC+00:00 (M/d/yyyy)
+Submitted Date/Time: 3/2/2026 9:15:11.000 AM, UTC+00:00 (M/d/yyyy)
+Delivered Date/Time: 3/2/2026 9:15:40.000 AM, UTC+00:00 (M/d/yyyy)
+Last Modified Date/Time: 3/9/2026 8:40:02.000 AM, UTC+00:00 (M/d/yyyy)
+Body: سنلتقي يوم الخميس القادم في المكتب.
+يرجى إحضار جميع الوثائق المطلوبة.
+Folder Name: Mailbox.pst -> Items
+Headers: Received: from MBX1481.PROD.EXAMPLE.COM (2001:db8:200:5ad::20)
+by MBX3188.PROD.EXAMPLE.COM with HTTPS; Mon, 2 Mar 2026
+09:15:34 +0000
+Received-SPF: SoftFail (gateway1.example.mil: domain of
+k.haddad@example.net is inclined to not designate 198.51.100.227
+as permitted sender) identity=mailfrom;
+Received-SPF: None (gateway1.example.mil: no sender
+authenticity information available from domain of
+postmaster@GW55.example.mil) identity=helo;
+X-IPAS-Result: =?us-ascii?q?RXhhbXBsZSBvbmx5LCBub3QgYSByZWFsIHJlc3VsdCB0b2tlbg?=
+=?us-ascii?q?RmlsbGVyIGZvciBhIHdyYXBwZWQgaGVhZGVyIHZhbHVlLCBtYWRlIHVwIGhlcmU?=
+X-Microsoft-Antispam-Mailbox-Delivery:
+ucf:0;jmr:0;auth:0;dest:I;ENG:(100001)(200002)(300003)(400004)(500005)
+From: Karim Haddad <k.haddad@example.net>
+Date: Mon, 2 Mar 2026 04:15:11 -0500
+Subject: =?UTF-8?B?2YXZiNi52K8g2KfZhNin2KzYqtmF2KfYuQ==?=
+To: jordan.miller@example.org
+Cc: Sam Reyes <s.reyes@example.org>
+Priority: Normal
+Importance: Normal
+Sensitivity: Normal
+Read: Yes
+Thread ID: 00000000-1111-2222-3333-444444444444
+Message ID: <CAO1example@mail.example.net>
+Source: Mailbox.pst
+Evidence number: \\\\EVIDENCE\\
+Recovery method: Parsing
+Item ID: 1001
+#: 2
+Tags: Of interest
+Sender Name: Jordan Miller <jordan.miller@example.org>
+Recipients: Karim Haddad <k.haddad@example.net>
+Subject: Re: meeting
+Submitted Date/Time: 3/2/2026 9:50:10.000 AM, UTC+00:00 (M/d/yyyy)
+Body: Confirmed, see you Thursday.
+Folder Name: Mailbox.pst -> Items
+Headers: Received: from mail.example.org (203.0.113.9) by mx.example.net;
+From: Jordan Miller <jordan.miller@example.org>
+To: k.haddad@example.net
+Priority: Normal
+Item ID: 1002"""
+
+
+def test_an_email_set_out_as_a_table_with_its_headers_after_its_body():
+    cover, first, second = parse(_TABLE_EMAILS)
+    assert cover.paragraphs == ["Outlook Emails"]
+    # When it was sent and delivered, by whom, to whom, about what. The
+    # message's own headers give the one thing the report left out (Cc), and
+    # are otherwise not shown, whatever fields of the email they repeat.
+    assert first.fields == [
+        ("Sent", "3/2/2026 9:15:11.000 AM, UTC+00:00 (M/d/yyyy)"),
+        ("Delivered", "3/2/2026 9:15:40.000 AM, UTC+00:00 (M/d/yyyy)"),
+        ("From", "Karim Haddad <k.haddad@example.net>"),
+        ("To", "Jordan Miller <jordan.miller@example.org>"),
+        ("Cc", "Sam Reyes <s.reyes@example.org>"),
+        ("Subject", "موعد الاجتماع"),
+    ]
+    # Nothing of the headers is taken for what the email says, not even the
+    # halves of wrapped ones that read like words.
+    assert first.paragraphs == [
+        "سنلتقي يوم الخميس القادم في المكتب.",
+        "يرجى إحضار جميع الوثائق المطلوبة.",
+    ]
+    assert first.left_out["Received-SPF"] == 2 and first.left_out["Item ID"] == 1
+    assert first.left_out["Created Date/Time"] == 1
+    # The second record is an email of its own, not a copy of the first's fields.
+    assert second.value("From") == "Jordan Miller <jordan.miller@example.org>"
+    assert second.value("Subject") == "Re: meeting"
+    assert second.paragraphs == ["Confirmed, see you Thursday."]
+
+
+def test_the_name_of_a_field_is_known_without_a_colon():
+    from whispers.documents import is_field_name
+
+    for text in (
+        "Subject",
+        "Sender Name",
+        "Recipients",
+        "Body",
+        "Headers",
+        "Item ID",
+        "Created Date/Time - UTC+00:00 (M/d/yyyy)",
+        "Created Date/Time -",
+    ):
+        assert is_field_name(text), text
+    for text in ("Outlook Emails", "Record 1", "Of interest", "UTC+00:00 (M/d/yyyy)"):
+        assert not is_field_name(text), text
+
+
+def test_headers_and_lists_of_names_are_not_taken_for_a_language():
+    """A detector names a language for anything in Latin letters."""
+    from whispers.documents import _reads_as_language
+
+    def always_german(text, among=None):
+        return [("de", 0.99)]
+
+    noise = (
+        "ucf:0;jmr:0;auth:0;dest:I;ENG:(100001)(200002)(300003)(400004)",
+        "RXhhbXBsZURhdGFPbmx5Tm90UmVhbA== bm90IGEgcmVhbCB0b2tlbiBqdXN0IGZpbGxlcg",
+        "Of interest Karim Haddad <k.haddad@example.net> Jordan Miller "
+        "<jordan.miller@example.org>; Sam Reyes",
+        "X-MS-Exchange-Organization-AuthSource: EXCH03.example.mil "
+        "X-MS-Exchange-Organization-AuthAs: Anonymous",
+        "h=to:subject:message-id:date:from:mime-version:from:to:cc:subject",
+    )
+    for text in noise:
+        assert not _reads_as_language(text), text
+        assert choose_language(
+            text, forced=None, installed=INSTALLED, detect=always_german
+        ) == (None, ""), text
+    sentence = "Wir treffen uns morgen um neun Uhr am Bahnhof, bring bitte alles mit."
+    assert _reads_as_language(sentence)
+    assert choose_language(
+        sentence, forced=None, installed=INSTALLED, detect=always_german
+    ) == (None, "de")
+
+
 # -- choose_language ---------------------------------------------------------------
 
 
