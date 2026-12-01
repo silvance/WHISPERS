@@ -11,8 +11,9 @@
 ;   - installs for the whole machine, in Program Files (it asks for an
 ;     administrator), with a Start menu entry, so Windows search finds it;
 ;   - run again in a newer build, replaces the copy that is there: the program
-;     and its models are removed and written afresh, so nothing of the older
-;     build is left to be loaded by mistake;
+;     and its models (they are inside its _internal folder) are removed and
+;     written afresh, so nothing of the older build is left to be loaded by
+;     mistake;
 ;   - leaves each user's settings, speaker profiles and comparison records
 ;     alone. They are in %APPDATA%\WHISPERS, never in the program's folder;
 ;   - will not replace or remove the program while it is open (AppMutex; the
@@ -86,14 +87,14 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; Flags: unchecked
 [InstallDelete]
 ; What an older build put here and this one may not: a library that was since
 ; dropped would still be loaded, and a model that was since replaced would
-; still be offered. These three folders are only ever Setup's own.
+; still be offered. The models are inside _internal, with the libraries. These
+; two folders are only ever Setup's own.
 Type: filesandordirs; Name: "{app}\_internal"
-Type: filesandordirs; Name: "{app}\whispers_assets"
 Type: filesandordirs; Name: "{app}\licenses"
 
 [Files]
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\whispers_assets\*,\whispers_assets"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#SourceDir}\whispers_assets\*"; DestDir: "{app}\whispers_assets"; Flags: recursesubdirs createallsubdirs ignoreversion nocompression
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\_internal\whispers_assets\*,\_internal\whispers_assets"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SourceDir}\_internal\whispers_assets\*"; DestDir: "{app}\_internal\whispers_assets"; Flags: recursesubdirs createallsubdirs ignoreversion nocompression
 
 [Icons]
 Name: "{autoprograms}\WHISPERS"; Filename: "{app}\WHISPERS.exe"

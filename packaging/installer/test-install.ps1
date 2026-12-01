@@ -116,7 +116,7 @@ Step "Update: run Setup over the installed copy"
 # What an older build could have left behind, and a newer one no longer ships.
 $stale = @(
     (Join-Path $App "_internal\left-by-an-older-build.dll"),
-    (Join-Path $App "whispers_assets\left-by-an-older-build.bin")
+    (Join-Path $App "_internal\whispers_assets\left-by-an-older-build.bin")
 )
 $stale | ForEach-Object { Set-Content -Path $_ -Value "stale" }
 Check ((Run $Setup ($Silent + "/LOG=$Work\update.log")) -eq 0) "Setup finished without an error"
@@ -139,8 +139,7 @@ $deadline = (Get-Date).AddSeconds(180)
 while ((Test-Path $Exe) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
 Start-Sleep -Seconds 3
 Check (-not (Test-Path $Exe)) "the program is gone"
-Check (-not (Test-Path (Join-Path $App "_internal"))) "and its libraries"
-Check (-not (Test-Path (Join-Path $App "whispers_assets"))) "and its models"
+Check (-not (Test-Path (Join-Path $App "_internal"))) "and its libraries and models"
 Check (-not (Test-Path $Shortcut)) "the Start menu entry is gone"
 Check (-not (Test-Path $Key)) "Windows no longer lists it"
 Check (Test-Path $Marker) "the user's data is still there"

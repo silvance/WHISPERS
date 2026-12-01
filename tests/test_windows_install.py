@@ -55,7 +55,9 @@ def test_setup_installs_for_the_machine_in_program_files():
 def test_an_update_clears_only_what_setup_itself_installed():
     section = ISS.split("[InstallDelete]")[1].split("[Files]")[0]
     removed = re.findall(r'Name: "([^"]+)"', section)
-    assert removed == [r"{app}\_internal", r"{app}\whispers_assets", r"{app}\licenses"]
+    # The models are inside _internal, beside the libraries.
+    assert removed == [r"{app}\_internal", r"{app}\licenses"]
+    assert r'Source: "{#SourceDir}\_internal\whispers_assets\*"' in ISS
     # Never a pattern: the folder could be named on the command line.
     assert "*" not in "".join(removed)
     # And nothing of a user's: that is in their own AppData, which Setup
