@@ -28,7 +28,7 @@ from ..ocr import (
     is_pdf,
     tesseract_lang,
 )
-from ..passages import read_pdf
+from ..passages import read_pdf, reading_pages
 from ..side_by_side import render_text as render_side_by_side
 from ..side_by_side import translate_pages, write_pdf
 from ..textfiles import UnreadableText, read_text
@@ -284,17 +284,18 @@ class TranslateTab:
             ).pack(anchor="w")
             ttk.Checkbutton(
                 batch_frame,
-                text="Side by side: also read the text in pictures (slower)",
+                text="Read the text in every picture, small ones too (slower)",
                 variable=self.read_pictures_var,
                 style=Style.CHECK,
             ).pack(anchor="w", pady=(SPACE_SM, 0))
             ttk.Label(
                 batch_frame,
                 text=(
-                    "A report page can hold pictures with text in them: a "
-                    "screenshot of a chat, a photographed letter. They are always "
-                    "counted on the first page of the result. Ticked, they are "
-                    "read too, which adds a few seconds for each picture."
+                    "A report page can hold pictures with text in them. Large "
+                    "ones are always read: a message shown as a picture, a "
+                    "full-width screenshot. Small ones (the thumbnails in a "
+                    "chat) are counted, and read only when this is ticked, which "
+                    "adds a few seconds for each."
                 ),
                 wraplength=620,
                 justify="left",
@@ -477,7 +478,7 @@ class TranslateTab:
         )
         # The extracted text as it came, even if none of it can be translated.
         src.with_name(f"{src.stem}.ocr.txt").write_text(
-            "\n\n".join(page.text for page in pages), encoding="utf-8"
+            "\n\n".join(reading_pages(pages)), encoding="utf-8"
         )
         self._set_translate_status(f"Translating {src.name}…")
         triage = translate_pages(
@@ -489,9 +490,7 @@ class TranslateTab:
             on_progress=self._progress,
             cancelled=self._cancel_event.is_set,
         )
-        emails = sum(
-            section.is_email for section in parse_pages([p.text for p in pages])
-        )
+        emails = sum(section.is_email for section in parse_pages(reading_pages(pages)))
         hint = (
             f" This looks like an export of {emails} emails: written as a "
             "reading copy, each is shown with only its date, sender, "
@@ -750,9 +749,10 @@ class TranslateTab:
                 removed: List[str] = []
                 if is_ocr:
                     self._set_translate_status(f"Reading {src.name} (OCR)…")
-                    pages = extract_pages(
+                    pages = _pages_to_read(
                         src,
                         lang=self._ocr_lang_code(),
+                        pictures=bool(self.read_pictures_var.get()),
                         progress=self._set_translate_status,
                         cancelled=self._cancel_event.is_set,
                     )
@@ -852,9 +852,10 @@ class TranslateTab:
         self._set_translate_busy(True, f"Reading {path.name} (OCR)…")
         final = "Extracted. Review it, then Translate."
         try:
-            pages = extract_pages(
+            pages = _pages_to_read(
                 path,
                 lang=lang,
+                pictures=bool(self.read_pictures_var.get()),
                 progress=self._set_translate_status,
                 cancelled=self._cancel_event.is_set,
             )
@@ -936,6 +937,33 @@ class TranslateTab:
         """Files dropped on the batch box: add them to the queue."""
         self._add_translate_paths(paths)
         self.translate_status_var.set(f"Added {len(paths)} file(s) to the batch.")
+
+
+def _pages_to_read(
+    src: Path,
+    *,
+    lang: Optional[str],
+    pictures: bool,
+    progress: Callable[[str], None],
+    cancelled: Callable[[], bool],
+) -> List[str]:
+    """The text of each page of an image or a PDF, to be read through.
+
+    A PDF is read by where its text sits, so that a report's table of field
+    names and values comes out as "Name: value" lines and what its pictures
+    say is in its place (see :func:`whispers.passages.read_pdf`).
+    """
+    if is_pdf(src):
+        return reading_pages(
+            read_pdf(
+                src,
+                lang=lang,
+                pictures=pictures,
+                progress=progress,
+                cancelled=cancelled,
+            )
+        )
+    return extract_pages(src, lang=lang, progress=progress, cancelled=cancelled)
 
 
 def _outputs(src: Path, side_by_side: bool = False) -> List[Path]:

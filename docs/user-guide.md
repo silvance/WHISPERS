@@ -996,11 +996,17 @@ A line is only left out when it sits among an email's header fields or under
 its body. A line of the message itself that happens to start "Status:" or
 "Received:" stays where it is.
 
+A report that sets each record out as a table of field names and values, as
+AXIOM does ("Sender Name", "Recipients", "Subject", "Body", "Headers", with
+no colon), is read by where its columns sit, so each name is put with its
+value. Such a report prints the message's own headers after what it says,
+often over several pages; they are left out all the same.
+
 Two limits:
 
-- **Emails printed as a table**, one row for each with From, Subject and Body
-  in columns, are not taken apart this way: the cells of a row come out of
-  the PDF run together. Use side by side for those.
+- **Emails printed one to a row**, with From, Subject and Body in columns
+  across the page, are not taken apart this way: the cells of a row come out
+  of the PDF run together. Use side by side for those.
 - **A message forwarded inside another** stays part of the one that forwards
   it when it follows a line such as "Forwarded message". Without such a
   line it is shown as an email of its own.
@@ -1046,12 +1052,19 @@ A report page with text of its own can also hold pictures with text in them:
 a screenshot of a chat, a photographed letter. Their text is not part of the
 page's text.
 
-- Pictures big enough to hold text are **always counted**. The first page of
-  the side-by-side PDF says how many were not read and on which pages, and so
-  does **Result**.
-- With **Side by side: also read the text in pictures (slower)** ticked, each
-  is read with OCR, which adds a few seconds for each picture. What is found
-  is marked on the picture and translated like any other passage.
+- **Large pictures are always read** with OCR: any picture at least a third
+  of the page wide. Some reports show each message as a picture of it (AXIOM
+  does this with the body of an email), and then everything the message says
+  is in the picture.
+- **Small pictures are counted, and read on request.** A chat export can hold
+  thumbnails by the thousand. The first page of the side-by-side PDF says how
+  many pictures were not read and on which pages, and so does **Result**.
+  Tick **Read the text in every picture, small ones too (slower)** to read
+  them, which adds a few seconds for each.
+- What is found in a picture is marked on it and translated like any other
+  passage, and in a reading copy it stands where the picture was.
+- A picture is read in the language chosen under **From**. Leave **From** on
+  Auto-detect when a report's pictures may be in more than one language.
 
 OCR reads a clear screenshot well and a photograph of a crumpled page badly.
 A picture that matters is worth opening in the original.

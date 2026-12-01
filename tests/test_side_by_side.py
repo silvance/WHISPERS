@@ -323,15 +323,15 @@ def test_passages_are_marked_right_when_the_page_does_not_start_at_its_corner(
 # -- Pictures on a page that has text ------------------------------------------
 
 
-def _with_pictures(report_pdf, tmp_path):
-    """The report with a large picture and a small icon added to its first page."""
+def _with_pictures(report_pdf, tmp_path, size=(150, 120)):
+    """The report with a picture and a small icon added to its first page."""
     pytest.importorskip("PIL")
     import pypdfium2 as pdfium
     from PIL import Image
 
     pdf = pdfium.PdfDocument(str(report_pdf))
     page = pdf[0]
-    for width, height, x, y in ((240, 180, 300, 300), (24, 24, 60, 600)):
+    for width, height, x, y in ((*size, 300, 300), (24, 24, 60, 600)):
         picture = pdfium.PdfImage.new(pdf)
         picture.set_bitmap(
             pdfium.PdfBitmap.from_pil(Image.new("RGB", (80, 60), "grey"))
@@ -352,8 +352,9 @@ def test_pictures_that_could_hold_text_are_counted_and_said_not_to_be_read(
     page = read_pdf(path)[0]
     # The icon is too small to hold text; the picture is found where it is.
     (box,) = page.pictures
-    assert box == pytest.approx((300, 300, 540, 480), abs=1)
-    assert not page.pictures_read
+    assert box == pytest.approx((300, 300, 450, 420), abs=1)
+    # A picture a quarter of the page wide is a thumbnail: not read unasked.
+    assert not page.pictures_read and page.pictures_unread == 1
 
     triage = _triage(path)
     assert triage.unread_pictures() == (1, [0])
@@ -376,12 +377,42 @@ def test_pictures_are_read_when_asked(report_pdf, tmp_path, monkeypatch):
     monkeypatch.setattr(ocr, "ocr_available", lambda: True)
     monkeypatch.setattr(ocr, "ocr_paragraphs", read)
     page = read_pdf(path, pictures=True)[0]
-    assert page.pictures_read
+    assert page.pictures_read and page.pictures_unread == 0
     # Only the picture was read, cut out of the page at 300 dots to the inch.
-    assert seen == [((1000, 750), 45.0)]
+    assert seen == [((625, 500), 45.0)]
     (chinese,) = [p for p in page.passages if p.script == "han"]
     left, bottom, right, top = chinese.box
-    assert 300 <= left < right <= 540 and 300 <= bottom < top <= 480
+    assert 300 <= left < right <= 450 and 300 <= bottom < top <= 420
+    # What the picture says is in the page as it is read through.
+    assert page.reading is not None and page.reading.endswith("会议定于下周三举行")
+
+
+def test_a_large_picture_is_read_without_being_asked_for(
+    report_pdf, tmp_path, monkeypatch
+):
+    """A report that shows each message as a picture of it has all the
+    message says in the picture: left unread, nothing of it was translated."""
+    from whispers import ocr
+
+    seen = []
+
+    def read(image, lang, found=None, *, min_confidence=0.0):
+        seen.append(image.size)
+        return "ara+eng", [("سنلتقي يوم الخميس القادم", (30, 20, 600, 60))]
+
+    monkeypatch.setattr(ocr, "ocr_available", lambda: True)
+    monkeypatch.setattr(ocr, "ocr_paragraphs", read)
+    # Most of the page wide and one line of text high: a short message.
+    path = _with_pictures(report_pdf, tmp_path, size=(380, 30))
+    page = read_pdf(path)[0]
+    assert len(page.pictures) == 1 and page.pictures_unread == 0
+    assert len(seen) == 1
+    assert [p.text for p in page.passages if p.script == "arabic"] == [
+        "سنلتقي يوم الخميس القادم"
+    ]
+    triage = _triage(path)
+    assert triage.unread_pictures() == (0, [])
+    assert "Pictures read with OCR: 1, on page(s) 1" in render_text(triage)
 
 
 def test_every_product_says_what_it_cannot_see(report_pdf, tmp_path):

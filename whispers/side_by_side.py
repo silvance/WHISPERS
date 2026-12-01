@@ -126,8 +126,8 @@ class Triage:
 
     def unread_pictures(self) -> Tuple[int, List[int]]:
         """How many pictures were not read for text, and their page indexes."""
-        pages = [p for p in self.pages if p.pictures and not p.pictures_read]
-        return sum(len(p.pictures) for p in pages), [p.index for p in pages]
+        pages = [p for p in self.pages if p.pictures_unread]
+        return sum(p.pictures_unread for p in pages), [p.index for p in pages]
 
     def _pictures_note(self) -> str:
         count, pages = self.unread_pictures()
@@ -320,10 +320,10 @@ def header_lines(triage: Triage) -> List[str]:
         lines.append(
             f"Read from images with OCR: page(s) {page_list([p.index for p in scanned])}"
         )
-    read = [page for page in triage.pages if page.pictures and page.pictures_read]
+    read = [page for page in triage.pages if page.pictures_read]
     if read:
         lines.append(
-            f"Pictures read with OCR: {sum(len(p.pictures) for p in read)}, on "
+            f"Pictures read with OCR: {sum(len(p.pictures_read) for p in read)}, on "
             f"page(s) {page_list([p.index for p in read])}"
         )
     count, unread = triage.unread_pictures()

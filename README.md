@@ -529,8 +529,10 @@ Exported emails (Outlook, eDiscovery, the emails of a forensic report) come out
 as a list of the emails, then one email at a time. Each is shown with its date,
 sender, recipients, subject (translated, original alongside), attachment names
 and what it says. Transport headers (Received, DKIM-Signature, X-...) and the
-fields a report prints round each message are counted and left out. Emails laid
-out as a table, one row each, are not taken apart this way.
+fields a report prints round each message are counted and left out. A report
+that sets each record out as a table of field names and values (AXIOM) is read
+by where its columns sit. Emails laid out one to a row are not taken apart this
+way.
 
 **Side-by-side PDFs for language triage.** A batch writes each PDF as a
 side-by-side copy (`<name>.en.pdf`) unless **Reading copy** is chosen. Each original
@@ -559,7 +561,8 @@ What triage could otherwise miss is either caught or stated:
   translated in place, in square brackets.
 - **Scripts with no pack** (Georgian, Ethiopic, Bengali and others) are named
   and marked for a linguist.
-- **Pictures on a page that has text** are always counted, and read with OCR on
+- **Pictures on a page that has text** are read with OCR when they are large (a
+  message a report shows as a picture). Small ones are counted, and read on
   request.
 - **Traditional Chinese** has its own pack (`zt`) and OCR data (`chi_tra`), both
   in the default build.
