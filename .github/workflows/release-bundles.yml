@@ -1,32 +1,31 @@
 name: release-bundles
 
-# Builds self-contained, offline WHISPERS bundles for Windows and Linux.
-# Each bundle includes the Python runtime, all dependencies, an ffmpeg binary, and
-# the selected Whisper models, so it can be copied to an air-gapped machine and run
-# with no network access. The build runners use the internet; the targets do not.
+# Builds the self-contained, offline WHISPERS bundle for Windows, and Setup for
+# it. The bundle includes the Python runtime, all dependencies, an ffmpeg binary
+# and the selected Whisper models, so it can be copied to an air-gapped machine
+# and run with no network access. The build runner uses the internet; the
+# targets do not.
 #
-# For fast iteration, "Run workflow" defaults to a single model (base.en) on both
-# OSes; set platform=windows (or linux) for the quickest test build.
+# Windows is what is built unless asked otherwise: it is where WHISPERS is
+# used. A Linux bundle can still be asked for with platform=linux (or both).
 #
 # To publish a downloadable GitHub Release: "Run workflow" with a release_tag
-# (e.g. v1.0.0). The built bundle for each OS is archived and attached to a public
-# Release at that tag, so anyone can download it from the repo's Releases page.
-# Pushing a bundle-v* tag does the same using that tag. NOTE: a GitHub release
-# asset is capped at ~2 GB, so keep each bundle under that for a public release
-# (e.g. models=base.en, diarizer=sherpa, empty translate_langs/ocr_langs) - the
-# full multi-GB bundle won't upload as a single asset.
+# (e.g. v1.0.0), or push a bundle-v* tag. Setup is attached to a Release at
+# that tag. A release asset is capped at ~2 GB: Setup comes in files that each
+# fit (WHISPERS-Setup.exe and WHISPERS-Setup-N.bin), whatever the bundle
+# holds. The folder itself, as one archive, is attached only when it fits.
 
 on:
   workflow_dispatch:
     inputs:
       platform:
-        description: "Which OS to build (use one for faster test iteration)"
+        description: "Which OS to build. Windows is where WHISPERS is used; Linux is there if it is ever wanted."
         type: choice
-        options: [both, linux, windows]
-        default: both
+        options: [windows, linux, both]
+        default: windows
       models:
-        description: "Comma-separated models to bundle: tiny, base, small, medium, large-v3, turbo, and the .en variants of tiny/base/small/medium (e.g. base.en,small,turbo). The application starts on medium, so a bundle without it falls back to whatever it does carry. turbo and large-v3 are ~1.6 GB each; medium is ~1.5 GB."
-        default: "base.en,medium"
+        description: "Comma-separated models to bundle: tiny, base, small, medium, large-v3, turbo, and the .en variants of tiny/base/small/medium (e.g. base.en,small,turbo). The application starts on medium where the bundle has it, and otherwise on turbo, then the next model that takes any language. Turning speech into English as it is transcribed (Task: translate) needs medium or large-v3: turbo and the .en models cannot. turbo and large-v3 are ~1.6 GB each; medium and medium.en ~1.5 GB."
+        default: "base.en,medium.en,turbo"
       diarizer:
         description: "Diarization backend to bundle (both = pyannote + sherpa, selectable at runtime; pyannote = best on hard audio; sherpa = smallest)"
         type: choice
@@ -38,10 +37,10 @@ on:
         options: ["yes", "no"]
         default: "yes"
       alignment:
-        description: "Also bundle the English word-timing model (wav2vec2-base-960h, Apache-2.0, ~380 MB) as a trial: it re-times English words before they are given to speakers, so one-word replies land on the right person more often."
+        description: "Bundle the English word-timing model (wav2vec2-base-960h, Apache-2.0, ~380 MB): it re-times English words before they are given to speakers, so the first word of a quick reply lands on the right person more often."
         type: choice
-        options: ["no", "yes"]
-        default: "no"
+        options: ["yes", "no"]
+        default: "yes"
       embedding:
         description: "Speaker-embedding model for speaker profiles/comparison. titanet-large (default) and titanet-small: NeMo TitaNet, English corpora. wespeaker-en: ResNet34, VoxCeleb (mostly English). campplus/eres2net: 3D-Speaker zh-cn 16k-common, Mandarin-trained. A direct .onnx URL also works."
         default: "titanet-large"
@@ -52,7 +51,7 @@ on:
         description: "Tesseract OCR language packs to bundle (image/PDF -> text; comma-separated; empty to skip OCR)"
         default: "ar,ru,zh,zt,fa,uk,he,ko"
       release_tag:
-        description: "Publish a downloadable GitHub Release with this tag (e.g. v1.0.0). Leave empty to only build artifacts. Keep the bundle under ~2 GB per OS (a release asset is capped at 2 GB) - e.g. models=base.en, diarizer=sherpa, empty translate/ocr."
+        description: "Publish a downloadable GitHub Release with this tag (e.g. v1.0.0). Leave empty to only build artifacts. Setup is attached whatever the size of the bundle (it comes in files of under 2 GB each); the folder as one archive only when it is under 2 GB."
         default: ""
   push:
     tags:
@@ -69,10 +68,11 @@ jobs:
         run: |
           linux='{"os":"ubuntu-latest","artifact":"whispers-linux-x86_64"}'
           windows='{"os":"windows-latest","artifact":"whispers-windows-x86_64"}'
-          case "${{ github.event.inputs.platform || 'both' }}" in
+          # A pushed tag has no inputs: it builds Windows, as a plain run does.
+          case "${{ github.event.inputs.platform || 'windows' }}" in
             linux) include="[$linux]" ;;
-            windows) include="[$windows]" ;;
-            *) include="[$linux,$windows]" ;;
+            both) include="[$linux,$windows]" ;;
+            *) include="[$windows]" ;;
           esac
           echo "value={\"include\":$include}" >> "$GITHUB_OUTPUT"
 
@@ -93,8 +93,8 @@ jobs:
       # End-to-end diarizer, Auto's first choice where bundled; tag builds have
       # no inputs, so they carry it too. Licence: OpenMDW-1.1 (see notices).
       NEMOTRON: ${{ github.event.inputs.nemotron || 'yes' }}
-      # Trial English word re-timing (~380 MB); tag builds leave it out.
-      ALIGNMENT: ${{ github.event.inputs.alignment || 'no' }}
+      # English word re-timing (~380 MB); tag builds carry it too.
+      ALIGNMENT: ${{ github.event.inputs.alignment || 'yes' }}
       # Speaker-embedding model for speaker profiles + comparison (and sherpa
       # diarization). Bundled on every build. Default TitaNet-large, trained on
       # English corpora; campplus / eres2net are the 3D-Speaker zh-cn 16k-common
@@ -196,7 +196,7 @@ jobs:
       - name: Fetch ffmpeg
         run: python packaging/fetch_assets.py ffmpeg
       - name: Fetch models
-        run: python packaging/fetch_assets.py models ${{ github.event.inputs.models || 'base.en,medium' }}
+        run: python packaging/fetch_assets.py models ${{ github.event.inputs.models || 'base.en,medium.en,turbo' }}
       - name: Fetch speaker embedding model (voiceprints + comparison)
         run: python packaging/fetch_assets.py embedding ${{ env.EMBEDDING }}
       - name: Fetch noise-reduction model
@@ -212,7 +212,7 @@ jobs:
       - name: Fetch Nemotron diarization (trial; NeMo-Speech.cpp runtime + model)
         if: env.NEMOTRON == 'yes'
         run: python packaging/fetch_assets.py nemotron
-      - name: Fetch English word-timing model (trial; wav2vec2-base-960h ONNX)
+      - name: Fetch English word-timing model (wav2vec2-base-960h ONNX)
         if: env.ALIGNMENT == 'yes'
         run: python packaging/fetch_assets.py alignment
       - name: Fetch translation packs (Argos) + warm offline splitter
@@ -229,6 +229,14 @@ jobs:
           python packaging/build_manifest.py
           --build-id "${{ github.run_id }}-${{ github.run_attempt }}"
           --commit "${{ github.sha }}"
+      # The name and version Windows shows for WHISPERS.exe: in its Properties,
+      # in Task Manager and in the list of installed programs. The spec picks
+      # the file up where this leaves it.
+      - name: Write the executable's version details (Windows)
+        if: runner.os == 'Windows'
+        run: >-
+          python packaging/version_info.py build/version_info.txt
+          --build-id "${{ github.run_id }}-${{ github.run_attempt }}"
       - name: Build bundle
         run: pyinstaller --noconfirm packaging/whispers.spec
       # The guide has to travel with the tool. An air-gapped machine cannot be
@@ -276,6 +284,51 @@ jobs:
           path: dist/WHISPERS
           if-no-files-found: error
           retention-days: 14
+
+      # --- Windows Setup -----------------------------------------------------
+      # The same folder as a program Windows installs: in Program Files, with a
+      # Start menu entry, replaced in place by running a newer Setup over it
+      # (see packaging/installer/whispers.iss). Setup holds everything it
+      # installs and fetches nothing, as the folder does not.
+      - name: Build Setup (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install --no-progress -y innosetup }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup was not found at $iscc." }
+          $version = python -c "from whispers.version import __version__; print(__version__)"
+          $quad = python -c "import sys; sys.path.insert(0, 'packaging'); import version_info as v; print('.'.join(str(n) for n in v.numbered(v.__version__)))"
+          $bytes = (Get-ChildItem dist/WHISPERS -Recurse -File -Force | Measure-Object Length -Sum).Sum
+          $defines = @(
+            "/DAppVersion=$version",
+            "/DVersionQuad=$quad",
+            "/DBuildId=${{ github.run_id }}-${{ github.run_attempt }}",
+            "/DSourceDir=$PWD\dist\WHISPERS",
+            "/DOutputDir=$PWD\dist\installer"
+          )
+          # More than one file can hold: Setup then comes with .bin files
+          # beside it, each under what a release can carry.
+          if ($bytes -gt 1800000000) { $defines += "/DSpan" }
+          & $iscc @defines packaging\installer\whispers.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist/installer | Format-Table Name, Length
+      # Install it, check it, update it over itself and remove it, on this
+      # runner: a Setup that was only built has shown nothing.
+      - name: Test Setup - install, update, uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/installer/test-install.ps1 -Setup dist/installer/WHISPERS-Setup.exe -Bundle dist/WHISPERS
+      - name: Upload Setup (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ matrix.artifact }}-setup
+          path: dist/installer
+          if-no-files-found: error
+          retention-days: 14
+          # Setup is packed already; packing it again only takes time.
+          compression-level: 0
       # The weights this build resolved. When packaging/assets.lock.json was
       # empty (the first build after a freeze), this is the file to commit: from
       # then on every build fetches exactly these revisions, and one that cannot
@@ -294,9 +347,19 @@ jobs:
       - name: Package bundle (Linux)
         if: steps.rel.outputs.tag != '' && runner.os == 'Linux'
         run: tar -czf "${{ matrix.artifact }}.tar.gz" -C dist WHISPERS
+      # A release asset can be no larger than 2 GB, and a bundle with the large
+      # models is. Setup is attached either way; the folder as one archive only
+      # when it fits, with a line in the log when it does not.
       - name: Package bundle (Windows)
         if: steps.rel.outputs.tag != '' && runner.os == 'Windows'
-        run: Compress-Archive -Path dist/WHISPERS -DestinationPath "${{ matrix.artifact }}.zip"
+        shell: pwsh
+        run: |
+          $bytes = (Get-ChildItem dist/WHISPERS -Recurse -File -Force | Measure-Object Length -Sum).Sum
+          if ($bytes -gt 1800000000) {
+            Write-Host ("The folder is {0:N0} MB: too large for one release asset. Setup is attached; the folder is in this run's artifacts." -f ($bytes / 1MB))
+          } else {
+            Compress-Archive -Path dist/WHISPERS -DestinationPath "${{ matrix.artifact }}.zip"
+          }
       - name: Publish to GitHub Release
         if: steps.rel.outputs.tag != ''
         shell: bash
@@ -307,8 +370,17 @@ jobs:
         # back to uploading its asset to the existing release.
         run: |
           TAG="${{ steps.rel.outputs.tag }}"
-          FILE=$(ls ${{ matrix.artifact }}.* | head -n1)
-          NOTES="Offline WHISPERS desktop bundle. Download the archive for your OS, unzip, and run WHISPERS (WHISPERS.exe on Windows) - no installation or network needed. Check the copy you extracted before relying on it: run \`./WHISPERS --verify\` (\`WHISPERS.exe --verify\` on Windows) from a terminal. It compares every file against what this build shipped and names anything missing or altered - a copy damaged in transit is the usual cause of a startup error, and it can fail in a different place on each run. \`--self-test\` then prints what this copy can do, as does the in-app **System status** button."
+          # The archive of the folder, where there is one, and on Windows Setup
+          # with the .bin files that go with it.
+          FILES=()
+          for file in "${{ matrix.artifact }}".zip "${{ matrix.artifact }}".tar.gz dist/installer/*; do
+            if [ -f "$file" ]; then FILES+=("$file"); fi
+          done
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "Nothing was built to attach to the release."
+            exit 1
+          fi
+          NOTES="Offline WHISPERS desktop bundle. On Windows, download WHISPERS-Setup.exe (with every WHISPERS-Setup-N.bin beside it, if there are any, kept in one folder) and run it: it installs to Program Files with a Start menu entry, and run again in a newer build it updates the copy that is there, keeping each user's settings and profiles. It needs an administrator and no network. Or download the archive for your OS, unzip, and run WHISPERS (WHISPERS.exe on Windows) - no installation or network needed. Check the copy you extracted before relying on it: run \`./WHISPERS --verify\` (\`WHISPERS.exe --verify\` on Windows) from a terminal. It compares every file against what this build shipped and names anything missing or altered - a copy damaged in transit is the usual cause of a startup error, and it can fail in a different place on each run. \`--self-test\` then prints what this copy can do, as does the in-app **System status** button."
           gh release create "$TAG" --repo "${{ github.repository }}" \
-            --title "WHISPERS $TAG" --notes "$NOTES" "$FILE" \
-          || gh release upload "$TAG" "$FILE" --clobber --repo "${{ github.repository }}"
+            --title "WHISPERS $TAG" --notes "$NOTES" "${FILES[@]}" \
+          || gh release upload "$TAG" "${FILES[@]}" --clobber --repo "${{ github.repository }}"

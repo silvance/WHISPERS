@@ -109,6 +109,10 @@ def main(argv: "Optional[List[str]]" = None) -> None:
 def launch() -> None:
     """Open the main window. Imported here so --self-test never needs Tk."""
     from .gui.app import main as gui_main
+    from .winapp import mark_running
+
+    # An installed copy is not replaced or removed while it is open.
+    mark_running()
 
     gui_main()
 

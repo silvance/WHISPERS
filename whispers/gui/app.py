@@ -30,6 +30,7 @@ from ..resources import (
     find_ffmpeg,
 )
 from ..settings import SettingsError, load_settings, update_settings
+from ..winapp import set_window_icon
 from .comparison_log_tab import ComparisonLogTab
 from .dialogs import active_window, present
 from .live_tab import LiveTab
@@ -512,6 +513,9 @@ def main() -> None:
     except ImportError:
         root = tk.Tk()
         bootstrap = False
+
+    # The program's own icon in the title bar and the taskbar (Windows).
+    set_window_icon(root)
 
     # Best-effort: load the tkdnd extension so files can be dragged onto the
     # window. No-op (and the app works normally) when tkinterdnd2 isn't bundled.

@@ -622,14 +622,21 @@ fetched at runtime.
 
 **Build the bundles** with the `release-bundles` GitHub Actions workflow
 (Actions → *release-bundles* → *Run workflow*, or push a `bundle-v*` tag). It
-builds on hosted Windows and Linux runners and uploads `whispers-windows-x86_64` and
-`whispers-linux-x86_64` artifacts. The build runners use the internet; the target
-machines never do. You choose which models to bundle via the **`models`** input —
+builds for **Windows** unless asked otherwise, on a hosted runner, and uploads the
+`whispers-windows-x86_64` folder and the `whispers-windows-x86_64-setup` installer
+as artifacts; set **`platform`** to `linux` or `both` for a `whispers-linux-x86_64`
+folder as well. The build runner uses the internet; the target machines never do. You choose which models to bundle via the **`models`** input —
 a comma-separated list such as `base.en,small,medium.en,large-v3`. **Only the
 models you list here are in the build**; the app's Model dropdown still shows every
 size, but a size that wasn't bundled can't be fetched on an air-gapped machine (the
-box shows a "⚠ not in this build" note, and Run reports it clearly). On a manual
-*Run workflow* the field is pre-filled with `base.en` — change it if you want more.
+box shows a "⚠ not in this build" note, and Run reports it clearly). The field is
+pre-filled with `base.en,medium.en,turbo`, which is also what a pushed tag builds.
+The application starts on `medium` where a build has it, and otherwise on `turbo`,
+then the next model that takes any language, before any English-only one. Turning
+speech into English while transcribing (**Task: translate**) needs `medium` or
+`large-v3`: `turbo` and the `.en` models cannot, so add one of those to the list
+if that is wanted. The English word-timing model (**`alignment`**) is bundled
+unless the input is set to `no`.
 You also choose which **diarizer** to include: `both` (default — pyannote + sherpa,
 switchable at runtime via the Engine dropdown), `pyannote`, or `sherpa`.
 
@@ -662,6 +669,31 @@ validation harness (below) before relying on a threshold.
 **System status** shows which embedding model a build carries, what it was trained
 on and its SHA-256; speaker profiles and comparisons are only valid between
 builds that share that exact model.
+
+**Windows Setup.** The Windows build also makes **`WHISPERS-Setup.exe`**
+(artifact `whispers-windows-x86_64-setup`, and attached to a release), from the
+same folder:
+
+- it installs for the whole machine, in `C:\Program Files\WHISPERS`, with a
+  Start menu entry, so Windows search finds it. It asks for an administrator;
+- run again in a newer build, it **updates the installed copy in place**: the
+  program and its models are removed and written afresh, so nothing of the
+  older build is left to be loaded by mistake;
+- each user's settings, speaker profiles and comparison records are in their
+  own `%APPDATA%\WHISPERS`, and Setup never touches them, updating or removing;
+- it will not replace or remove the program while it is open;
+- it checks the installed files against the build's inventory
+  (`WHISPERS.exe --verify`) and says so if they do not match;
+- it holds everything it installs and fetches nothing. A build over about
+  1.8 GB comes as Setup with `WHISPERS-Setup-N.bin` files beside it, each under
+  the 2 GB a release asset can be; keep them in one folder.
+
+Setup is **not signed**: Windows shows "Windows protected your PC" until an
+organisation's certificate is added to the build. The workflow installs,
+updates and uninstalls each Setup it builds, on its Windows runner, before
+uploading it (`packaging/installer/test-install.ps1`). Setup is made with
+[Inno Setup](https://jrsoftware.org/isinfo.php) from
+`packaging/installer/whispers.iss`.
 
 **Getting a large bundle (bypassing the 2 GB release cap).** Every run already
 uploads the full per-OS bundle as an **Actions artifact** (`dist/WHISPERS`), and

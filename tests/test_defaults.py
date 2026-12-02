@@ -33,8 +33,21 @@ def test_every_fallback_is_a_real_model_the_bundler_can_fetch():
         assert name in fetch_assets.MODEL_REPOS, f"{name} cannot be bundled"
 
 
-def test_the_fallback_order_runs_from_most_to_least_capable():
-    assert list(MODEL_PREFERENCE) == ["medium", "small", "base.en", "base"]
+def test_a_build_without_the_default_starts_on_one_that_takes_any_language():
+    """Started on an English-only model, a recording in another language comes
+    out as invented English. Those come last, after every model that is not."""
+    assert list(MODEL_PREFERENCE) == [
+        "medium",
+        "turbo",
+        "small",
+        "large-v3",
+        "medium.en",
+        "small.en",
+        "base.en",
+        "base",
+    ]
+    english_only = [name.endswith(".en") for name in MODEL_PREFERENCE[:-1]]
+    assert english_only == sorted(english_only)
 
 
 # -- speaker separation ----------------------------------------------------
@@ -77,8 +90,13 @@ def test_pyannote_is_preferred_over_sherpa_when_both_are_ready(monkeypatch):
 # -- the release bundle ----------------------------------------------------
 
 
-def test_the_default_bundle_carries_the_default_model():
-    """A build whose default model is not in it starts on a fallback instead."""
+def test_the_default_bundle_starts_on_a_model_that_takes_any_language():
+    """The bundle that is built when nothing is asked for is what gets fielded.
+
+    It carries base.en, medium.en and turbo. It does not carry the default
+    model, so what it starts on is the first of the fallbacks it has: that
+    must not be one of its English-only models.
+    """
     import re
     from pathlib import Path
 
@@ -91,4 +109,27 @@ def test_the_default_bundle_carries_the_default_model():
     match = re.search(r'default: "(?P<models>[^"]*base\.en[^"]*)"', workflow)
     assert match, "could not find the models input default"
     bundled = [name.strip() for name in match.group("models").split(",")]
-    assert DEFAULT_MODEL in bundled
+    assert bundled == ["base.en", "medium.en", "turbo"]
+    # A pushed tag has no inputs, and must build the same.
+    assert f"inputs.models || '{match.group('models')}'" in workflow
+    starts_on = next(name for name in MODEL_PREFERENCE if name in bundled)
+    assert starts_on == "turbo"
+    assert not starts_on.endswith(".en")
+
+
+def test_what_is_built_unasked_is_windows_with_word_timing():
+    import re
+    from pathlib import Path
+
+    workflow = (
+        Path(__file__).resolve().parent.parent
+        / ".github"
+        / "workflows"
+        / "release-bundles.yml"
+    ).read_text(encoding="utf-8")
+    platform = re.search(r"platform:\n(?:.*\n){1,4}?\s+default: (\w+)", workflow)
+    assert platform and platform.group(1) == "windows"
+    assert "inputs.platform || 'windows'" in workflow
+    alignment = re.search(r"alignment:\n(?:.*\n){1,4}?\s+default: \"(\w+)\"", workflow)
+    assert alignment and alignment.group(1) == "yes"
+    assert "inputs.alignment || 'yes'" in workflow

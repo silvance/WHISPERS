@@ -46,6 +46,7 @@
 
 import importlib.util
 import os
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, copy_metadata
@@ -57,10 +58,25 @@ from PyInstaller.utils.hooks import collect_all, copy_metadata
 SPEC_DIR = Path(SPECPATH)  # noqa: F821 - provided by PyInstaller at exec time
 REPO_ROOT = SPEC_DIR.parent
 
+
+
+def _installed(name):
+    """Whether ``name`` can be imported in the build environment.
+
+    Asking for a module inside a package that is not installed
+    ("pyannote.audio" without pyannote) does not answer no: it raises. A
+    build without pyannote stopped here.
+    """
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ModuleNotFoundError:
+        return False
+
+
 # pyannote.audio (PyTorch) is bundled only when it is installed in the build
 # environment. When absent, the bundle uses the sherpa-onnx diarizer and torch is
 # excluded entirely (it is never imported and is the bulk of the size).
-PYANNOTE = importlib.util.find_spec("pyannote.audio") is not None
+PYANNOTE = _installed("pyannote.audio")
 
 # argostranslate (offline text translation) is bundled only when installed. It
 # hard-imports stanza, so stanza is pulled in too; spacy is optional (guarded) and
@@ -80,6 +96,19 @@ TKDND = importlib.util.find_spec("tkinterdnd2") is not None
 
 datas = []
 binaries = []
+
+# The program's icon: in the executable, which is what Explorer, the Start
+# menu and the list of installed programs show, and beside the code, for the
+# window to take (whispers.winapp).
+ICON = REPO_ROOT / "whispers" / "gui" / "whispers.ico"
+datas.append((str(ICON), "whispers/gui"))
+
+# The name and version Windows shows for the executable, where the build
+# wrote them (packaging/version_info.py). Windows only.
+VERSION_FILE = REPO_ROOT / "build" / "version_info.txt"
+EXE_VERSION = (
+    str(VERSION_FILE) if sys.platform == "win32" and VERSION_FILE.is_file() else None
+)
 # The character sets that tell Simplified from Traditional Chinese
 # (whispers.documents.han_variant) are looked up by name at run time.
 hiddenimports = ["encodings.gb2312", "encodings.big5", "_codecs_cn", "_codecs_tw"]
@@ -298,6 +327,8 @@ exe = EXE(
     upx=False,
     console=False,
     disable_windowed_traceback=False,
+    icon=str(ICON),
+    version=EXE_VERSION,
 )
 
 coll = COLLECT(

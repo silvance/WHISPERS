@@ -68,6 +68,10 @@ version = { attr = "whispers.version.__version__" }
 include = [ "whispers*" ]
 namespaces = false
 
+# The program's icon, for its window (whispers.winapp).
+[tool.setuptools.package-data]
+whispers = [ "gui/*.ico" ]
+
 [tool.ruff]
 line-length = 88
 target-version = "py39"
