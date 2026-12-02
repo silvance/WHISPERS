@@ -31,7 +31,7 @@ from typing import Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from whispers import asset_lock, hub_cache  # noqa: E402
+from whispers import asset_lock, bundle_check, hub_cache  # noqa: E402
 from whispers.hashing import sha256_file_or_none  # noqa: E402
 
 ASSETS = Path("whispers_assets")
@@ -289,6 +289,13 @@ def fetch_pyannote() -> None:
             # download of the same commit would have left it in.
             hub_cache.write_ref(cache, repo, revision)
         print(f"pyannote {repo} -> {path}" + (f" @ {commit}" if commit else ""))
+
+    # The setting above is not always heeded: on a Windows runner, which may
+    # make links, the files of each snapshot were links all the same. Replace
+    # whatever links there are, so that the cache is files on every platform.
+    replaced = bundle_check.replace_links(cache)
+    if replaced:
+        print(f"pyannote cache: {len(replaced)} link(s) replaced by their files")
 
     # Checked here, where it can still be fixed. The failure this catches is
     # silent by nature: every file is present, the build is green, and the

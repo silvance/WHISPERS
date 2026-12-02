@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -138,6 +139,53 @@ class VerifyResult:
                 "(not a problem in itself)."
             )
         return lines
+
+
+def replace_links(root: PathLike) -> List[str]:
+    """Put the file each link under ``root`` points to in the link's place.
+
+    A bundle leaves the build as an archive, or inside Setup, and neither
+    carries a link: what arrives is a copy of the file, or nothing. A model
+    cache fetched where links are allowed is made of them (each file of a
+    snapshot is a link to the data, kept once elsewhere), so the bundle on
+    the build machine was not the bundle that arrived. With the links
+    replaced before anything is recorded, the two are the same files.
+
+    A link to a folder becomes a copy of the folder. A link that points at
+    nothing is left where it is: the inventory then finds it unreadable,
+    which is what it is. Returns what was replaced, as paths under ``root``.
+    """
+    base = Path(root)
+    replaced: List[str] = []
+    for dirpath, dirnames, filenames in os.walk(base):
+        for name in dirnames + filenames:
+            path = Path(dirpath) / name
+            if not path.is_symlink():
+                continue
+            target = path.resolve()
+            here = Path(dirpath).resolve()
+            if target == here or target in here.parents:
+                # A folder linked from inside itself has no end to copy.
+                continue
+            if target.is_dir():
+                _remove_link(path)
+                # Walked next, as a folder of its own, so links in it go too.
+                shutil.copytree(target, path, symlinks=True)
+            elif target.is_file():
+                _remove_link(path)
+                shutil.copy2(target, path)
+            else:
+                continue
+            replaced.append(path.relative_to(base).as_posix())
+    return replaced
+
+
+def _remove_link(path: Path) -> None:
+    try:
+        path.unlink()
+    except OSError:
+        # Windows removes a link to a folder as it removes a folder.
+        os.rmdir(path)
 
 
 def _walk(root: Path) -> List[Path]:

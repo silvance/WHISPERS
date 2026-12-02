@@ -258,8 +258,11 @@ jobs:
       # thousands of files carried on removable media; when one goes missing the
       # application fails at whichever piece it reaches first, which is a
       # different piece on different runs and tells the operator nothing.
+      # On Windows, links in the bundle are first replaced by the files they
+      # point to: neither a zip archive nor Setup carries a link, and a model
+      # cache can be made of them.
       - name: Record bundle inventory
-        run: python packaging/write_inventory.py dist/WHISPERS
+        run: python packaging/write_inventory.py dist/WHISPERS ${{ runner.os == 'Windows' && '--no-links' || '' }}
       # Prove the executable actually starts before shipping it. PyInstaller
       # exiting 0 only means it wrote a directory; a bundle missing one stdlib
       # extension builds cleanly and then dies on the operator's desktop with a

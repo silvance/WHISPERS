@@ -167,3 +167,107 @@ def test_verify_exit_codes_separate_broken_from_uncheckable(tmp_path, monkeypatc
         app.main(["--verify"])
     # Not 1: "could not be checked" is not "checked and found broken".
     assert uncheckable.value.code == 2
+
+
+# -- Links -----------------------------------------------------------------------
+
+
+def _link(target, link, folder=False):
+    """Make a link, or skip the test where this account may not."""
+    import os
+
+    try:
+        os.symlink(target, link, target_is_directory=folder)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"links cannot be made here: {exc}")
+
+
+def test_links_in_a_bundle_are_replaced_by_the_files_they_point_to(tmp_path):
+    from whispers.bundle_check import replace_links
+
+    # A model cache as it is fetched where links are allowed: the data once,
+    # and each file of a snapshot a link to it.
+    blobs = tmp_path / "hub" / "blobs"
+    snapshot = tmp_path / "hub" / "snapshots" / "abc123"
+    blobs.mkdir(parents=True)
+    snapshot.mkdir(parents=True)
+    (blobs / "f00d").write_bytes(b"model weights")
+    _link("../../blobs/f00d", snapshot / "pytorch_model.bin")
+    (snapshot / "config.yaml").write_text("plain file", encoding="utf-8")
+
+    assert replace_links(tmp_path) == ["hub/snapshots/abc123/pytorch_model.bin"]
+    weights = snapshot / "pytorch_model.bin"
+    assert not weights.is_symlink()
+    assert weights.read_bytes() == b"model weights"
+    # What it pointed to is still there, and a plain file is not touched.
+    assert (blobs / "f00d").read_bytes() == b"model weights"
+    assert (snapshot / "config.yaml").read_text(encoding="utf-8") == "plain file"
+    # Nothing left to replace.
+    assert replace_links(tmp_path) == []
+
+
+def test_a_linked_folder_becomes_a_copy_and_links_inside_it_go_too(tmp_path):
+    from whispers.bundle_check import replace_links
+
+    real = tmp_path / "outside" / "data"
+    real.mkdir(parents=True)
+    (real / "a.txt").write_text("a", encoding="utf-8")
+    _link("a.txt", real / "b.txt")
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    _link(real, bundle / "data", folder=True)
+
+    assert sorted(replace_links(bundle)) == ["data", "data/b.txt"]
+    assert not (bundle / "data").is_symlink()
+    assert not (bundle / "data" / "b.txt").is_symlink()
+    assert (bundle / "data" / "b.txt").read_text(encoding="utf-8") == "a"
+
+
+def test_a_link_to_nothing_or_to_its_own_folder_is_left(tmp_path):
+    from whispers.bundle_check import replace_links
+
+    bundle = tmp_path / "bundle"
+    (bundle / "inner").mkdir(parents=True)
+    _link("gone.bin", bundle / "broken.bin")
+    _link(bundle, bundle / "inner" / "back", folder=True)
+
+    assert replace_links(bundle) == []
+    assert (bundle / "broken.bin").is_symlink()
+    assert (bundle / "inner" / "back").is_symlink()
+
+
+def test_the_inventory_script_replaces_links_when_asked(tmp_path, capsys):
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent / "packaging" / "write_inventory.py"
+    spec = importlib.util.spec_from_file_location("write_inventory", path)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    (tmp_path / "blob").write_bytes(b"12345")
+    _link("blob", tmp_path / "linked.bin")
+    assert script.main([str(tmp_path), "--no-links"]) == 0
+    assert "1 link(s) replaced by the files they pointed to" in capsys.readouterr().out
+    assert not (tmp_path / "linked.bin").is_symlink()
+    listed = json.loads(
+        (tmp_path / "bundle-inventory.json").read_text(encoding="utf-8")
+    )
+    assert listed["file_count"] == 2 and listed["total_bytes"] == 10
+
+
+def test_the_windows_build_records_a_bundle_without_links():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    workflow = (root / ".github" / "workflows" / "release-bundles.yml").read_text(
+        encoding="utf-8"
+    )
+    assert (
+        "write_inventory.py dist/WHISPERS "
+        "${{ runner.os == 'Windows' && '--no-links' || '' }}"
+    ) in workflow
+    # And the cache the links came from is made of files where it is fetched.
+    fetch = (root / "packaging" / "fetch_assets.py").read_text(encoding="utf-8")
+    assert "bundle_check.replace_links(cache)" in fetch

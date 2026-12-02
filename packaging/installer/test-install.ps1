@@ -45,13 +45,31 @@ function Run-App([string[]]$Arguments, [string]$Name) {
     return $process.ExitCode
 }
 
+# Each file under a folder, with its size. A link is given the size of the file
+# it points to, which is what is installed in its place; its own size is 0.
 function Files-Under([string]$Root) {
     $prefix = $Root.TrimEnd("\") + "\"
     $found = @{}
     Get-ChildItem -LiteralPath $Root -Recurse -File -Force | ForEach-Object {
-        $found[$_.FullName.Substring($prefix.Length)] = $_.Length
+        $length = $_.Length
+        if ($_.LinkType -eq "SymbolicLink") {
+            $target = $_.ResolveLinkTarget($true)
+            if ($target) { $length = $target.Length }
+        }
+        $found[$_.FullName.Substring($prefix.Length)] = $length
     }
     return $found
+}
+
+# What is not installed as it was built: each with both sizes, to tell a file
+# that is missing from one that is short.
+function Show-Differences($Built, $Installed) {
+    $wrong = @($Built.Keys | Where-Object { $Installed[$_] -ne $Built[$_] })
+    $wrong | Select-Object -First 10 | ForEach-Object {
+        $there = if ($Installed.ContainsKey($_)) { "$($Installed[$_]) bytes installed" } else { "not installed" }
+        Write-Host "      $_ : built $($Built[$_]) bytes, $there"
+    }
+    return $wrong.Count
 }
 
 Step "Before: nothing installed, and a user's data in place"
@@ -80,9 +98,9 @@ Check ($entry.InstallLocation.TrimEnd("\") -eq $App) "installed in $App"
 Step "Everything the build made was installed"
 $built = Files-Under $Bundle
 $installed = Files-Under $App
-$wrong = @($built.Keys | Where-Object { $installed[$_] -ne $built[$_] })
-if ($wrong.Count) { $wrong | Select-Object -First 10 | ForEach-Object { Write-Host "      missing or another size: $_" } }
-Check ($wrong.Count -eq 0) "all $($built.Count) files are there, each the size it was built"
+$links = @(Get-ChildItem -LiteralPath $Bundle -Recurse -Force | Where-Object { $_.LinkType -eq "SymbolicLink" })
+Check ($links.Count -eq 0) "the bundle holds no links, which Setup could not carry"
+Check ((Show-Differences $built $installed) -eq 0) "all $($built.Count) files are there, each the size it was built"
 Check ((Run-App @("--verify") "verify-installed") -eq 0) "the installed copy passes its own check"
 
 Step "It runs from a folder it cannot write to"
@@ -122,8 +140,7 @@ $stale | ForEach-Object { Set-Content -Path $_ -Value "stale" }
 Check ((Run $Setup ($Silent + "/LOG=$Work\update.log")) -eq 0) "Setup finished without an error"
 $stale | ForEach-Object { Check (-not (Test-Path $_)) "gone: $(Split-Path $_ -Leaf)" }
 $installed = Files-Under $App
-$wrong = @($built.Keys | Where-Object { $installed[$_] -ne $built[$_] })
-Check ($wrong.Count -eq 0) "all $($built.Count) files are there again"
+Check ((Show-Differences $built $installed) -eq 0) "all $($built.Count) files are there again"
 Check ((Run-App @("--verify") "verify-updated") -eq 0) "the updated copy passes its own check"
 $entries = @(Get-ChildItem "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall" |
     Where-Object { $_.GetValue("DisplayName") -eq "WHISPERS" })
