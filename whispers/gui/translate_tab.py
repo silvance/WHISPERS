@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from .. import bookmarks, conversations
+from .. import bookmarks, conversations, webpage
 from ..documents import parse, parse_pages, remove_page_furniture
 from ..export import side_by_side_docx, text_to_docx, translation_to_docx
 from ..ocr import (
@@ -32,7 +32,7 @@ from ..ocr import (
     tesseract_lang,
 )
 from ..passages import read_pdf, reading_pages
-from ..side_by_side import Triage, translate_pages, write_pdf
+from ..side_by_side import PrintedFrom, Triage, sha256_of, translate_pages, write_pdf
 from ..side_by_side import render_text as render_side_by_side
 from ..textfiles import UnreadableText, read_text
 from ..transcription import CancelledError
@@ -245,7 +245,10 @@ class TranslateTab:
             batch_help += (
                 " What is written for a PDF or an image goes into a folder of its "
                 'own beside the original, named "<name> translation". Images and '
-                "scanned pages are read with OCR first."
+                "scanned pages are read with OCR first. A report saved as a web "
+                "page (.html) is printed as pages by the browser on this "
+                "machine, which is given no network to use, and then treated as "
+                "a PDF."
             )
         ttk.Label(
             batch_frame,
@@ -540,12 +543,22 @@ class TranslateTab:
             removed=removed,
         )
 
-    def _side_by_side(self, src: Path) -> Tuple[bool, str]:
+    def _side_by_side(
+        self,
+        src: Path,
+        named: Optional[Path] = None,
+        printed: Optional[webpage.Printed] = None,
+    ) -> Tuple[bool, str]:
         """Write the side-by-side translation of the PDF ``src``.
+
+        Where the PDF is a print of another file (``printed``, of the web
+        page ``named``), what is written is named after that file and
+        records it: the print is a means, not what was handed over.
 
         Returns whether anything was translated, and what was found.
         """
-        self._set_translate_status(f"Reading {src.name}…")
+        named = src if named is None else named
+        self._set_translate_status(f"Reading {named.name}…")
         pages = read_pdf(
             src,
             lang=self._ocr_lang_code(),
@@ -555,8 +568,8 @@ class TranslateTab:
         )
         if self._writes_extracted():
             # The text as it was read, even if none of it can be translated.
-            _write(_extracted_copy(src), "\n\n".join(reading_pages(pages)))
-        self._set_translate_status(f"Translating {src.name}…")
+            _write(_extracted_copy(named), "\n\n".join(reading_pages(pages)))
+        self._set_translate_status(f"Translating {named.name}…")
         triage = translate_pages(
             src,
             pages,
@@ -566,6 +579,8 @@ class TranslateTab:
             on_progress=self._progress,
             cancelled=self._cancel_event.is_set,
         )
+        if printed is not None:
+            triage.printed_from = PrintedFrom(named.name, sha256_of(named), printed.by)
         emails = sum(section.is_email for section in parse_pages(reading_pages(pages)))
         hint = (
             f" This looks like an export of {emails} emails: written as a "
@@ -581,17 +596,21 @@ class TranslateTab:
         found = conversations.find(pages, src) if listing or splitting else []
         if found:
             conversations.assign(triage, found)
-        folder = _folder_of(src)
+        folder = _folder_of(named)
         folder.mkdir(parents=True, exist_ok=True)
         with_word = bool(self.word_copy_var.get())
         with_text = bool(self.text_listing_var.get())
         if with_text:
             # The text listing first: it takes a moment, and with it on disk the
             # translation is kept whatever happens to the copies that take longer.
-            _write(_text_copy(src), render_side_by_side(triage))
-        copy = _side_by_side_copy(src)
+            _write(_text_copy(named), render_side_by_side(triage))
+        copy = _side_by_side_copy(named)
         self._set_translate_status(f"Writing {copy.name}…")
         written = f' Written to {copy.name}, in the folder "{folder.name}".'
+        if printed is not None:
+            written = (
+                f" Printed as pages by {printed.by} ({printed.pdf.name})." + written
+            )
         # Bookmarks, and rows of the list that lead to their conversations.
         marking = bool(found) and listing and bookmarks.available()
         try:
@@ -621,17 +640,17 @@ class TranslateTab:
             marking = False
             if not with_text:
                 # Asked for or not: the translation is not lost with the PDF.
-                _write(_text_copy(src), render_side_by_side(triage))
-            kept = _text_copy(src).name
+                _write(_text_copy(named), render_side_by_side(triage))
+            kept = _text_copy(named).name
             if with_word:
-                kept += f" and {_word_copy(src).name}"
+                kept += f" and {_word_copy(named).name}"
             written = (
                 f" {copy.name} could not be written ({friendly_error(exc)}). "
                 f'Every passage is in {kept}, in the folder "{folder.name}".'
             )
         if found:
             written += self._write_conversations(
-                src, triage, listing and copy.exists(), marking, splitting
+                named, triage, listing and copy.exists(), marking, splitting
             )
         elif splitting:
             written += (
@@ -639,10 +658,10 @@ class TranslateTab:
                 "nothing in it starts with a line naming the participants."
             )
         if with_word:
-            self._set_translate_status(f"Writing {_word_copy(src).name}…")
+            self._set_translate_status(f"Writing {_word_copy(named).name}…")
             side_by_side_docx(
                 triage,
-                _word_copy(src),
+                _word_copy(named),
                 progress=self._set_translate_status,
                 cancelled=self._cancel_event.is_set,
             )
@@ -713,14 +732,18 @@ class TranslateTab:
     # -- Batch file list ---------------------------------------------------
 
     def _add_translate_files(self) -> None:
+        pages = " ".join(f"*{ext}" for ext in webpage.EXTENSIONS)
         if self._ocr_available:
             ocr_patterns = " ".join(f"*{ext}" for ext in OCR_EXTENSIONS)
             filetypes = [
-                ("Text, images & PDFs", f"*.txt {ocr_patterns}"),
+                ("Text, web pages, images & PDFs", f"*.txt {pages} {ocr_patterns}"),
                 ("All files", "*.*"),
             ]
         else:
-            filetypes = [("Text files", "*.txt"), ("All files", "*.*")]
+            filetypes = [
+                ("Text files & web pages", f"*.txt {pages}"),
+                ("All files", "*.*"),
+            ]
         paths = filedialog.askopenfilenames(
             filetypes=filetypes, parent=active_window(self.root)
         )
@@ -810,11 +833,23 @@ class TranslateTab:
         self.list_conversations_var.set(bool(data.get("list_conversations", True)))
         self.split_conversations_var.set(bool(data.get("split_conversations", False)))
 
+    def _wants_side_by_side(self) -> bool:
+        return self._ocr_available and self.pdf_output_var.get() == SIDE_BY_SIDE
+
     def _writes_side_by_side(self, src: Path) -> bool:
-        return (
-            self._ocr_available
-            and is_pdf(src)
-            and self.pdf_output_var.get() == SIDE_BY_SIDE
+        """Whether ``src`` is written side by side: a PDF, or a web page that
+        a browser on this machine can print as one."""
+        if not self._wants_side_by_side():
+            return False
+        return is_pdf(src) or (
+            webpage.is_webpage(src) and webpage.find_browser() is not None
+        )
+
+    def _print_page(self, src: Path) -> webpage.Printed:
+        """Have the browser on this machine print the web page ``src`` as pages."""
+        self._set_translate_status(f"Printing {src.name} as pages…")
+        return webpage.print_to_pdf(
+            src, _printed_copy(src), cancelled=self._cancel_event.is_set
         )
 
     def _writes_extracted(self) -> bool:
@@ -924,20 +959,53 @@ class TranslateTab:
                     reasons.append(f"{src.name}: already translated; left as it was.")
                     self._set_translate_progress((index + 1) / total)
                     continue
+                is_page = webpage.is_webpage(src)
                 if self._writes_side_by_side(src):
-                    wrote, summary = self._side_by_side(src)
-                    if self._writes_extracted():
-                        extracted_count += 1
-                    if wrote:
-                        translated_count += 1
-                    found.append(f"{src.name}: {summary}")
-                    self._set_translate_progress((index + 1) / total)
-                    continue
-                # Get the foreign text: read text files directly, OCR images/PDFs.
+                    printed: Optional[webpage.Printed] = None
+                    try:
+                        if is_page:
+                            printed = self._print_page(src)
+                    except CancelledError:
+                        raise
+                    except Exception as exc:  # noqa: BLE001 - its text is still read
+                        found.append(
+                            f"{src.name}: could not be printed as pages "
+                            f"({friendly_error(exc)}), so it was written as a "
+                            "reading copy."
+                        )
+                    else:
+                        wrote, summary = self._side_by_side(
+                            src if printed is None else printed.pdf,
+                            named=src,
+                            printed=printed,
+                        )
+                        if self._writes_extracted():
+                            extracted_count += 1
+                        if wrote:
+                            translated_count += 1
+                        found.append(f"{src.name}: {summary}")
+                        self._set_translate_progress((index + 1) / total)
+                        continue
+                elif is_page and self._wants_side_by_side():
+                    found.append(
+                        f"{src.name}: no browser was found to print it as pages "
+                        "(Microsoft Edge or Google Chrome), so it was written as "
+                        "a reading copy."
+                    )
+                # Get the foreign text: read text files and web pages directly,
+                # OCR images/PDFs.
                 is_ocr = is_ocr_file(src)
-                extracting = is_ocr and self._writes_extracted()
+                foldered = is_ocr or is_page
+                extracting = foldered and self._writes_extracted()
                 removed: List[str] = []
-                if is_ocr:
+                if is_page:
+                    self._set_translate_status(f"Reading {src.name}…")
+                    text = webpage.page_text(src)
+                    if extracting:
+                        _write(_extracted_copy(src), text)
+                        extracted_count += 1
+                    dest = _text_copy(src)
+                elif is_ocr:
                     self._set_translate_status(f"Reading {src.name} (OCR)…")
                     pages = _pages_to_read(
                         src,
@@ -981,7 +1049,7 @@ class TranslateTab:
                     continue
                 originals = self.keep_original_var.get()
                 _write(dest, document.render_text(originals=originals))
-                if is_ocr and self.word_copy_var.get():
+                if foldered and self.word_copy_var.get():
                     try:
                         translation_to_docx(
                             document,
@@ -1172,7 +1240,7 @@ def _outputs(
     text as it was read (``extracted``), and what is made of a chat export's
     conversations (``listing``, ``splitting``).
     """
-    if not is_ocr_file(src):
+    if not (is_ocr_file(src) or webpage.is_webpage(src)):
         return [src.with_name(f"{src.stem}.en{src.suffix}")]
     out: List[Path] = []
     if extracted:
@@ -1182,6 +1250,8 @@ def _outputs(
     if not side_by_side:
         # The reading copy itself is text.
         return out + [_text_copy(src)]
+    if webpage.is_webpage(src):
+        out.append(_printed_copy(src))
     out.append(_side_by_side_copy(src))
     if text:
         out.append(_text_copy(src))
@@ -1216,6 +1286,11 @@ def _extracted_copy(src: Path) -> Path:
 def _text_copy(src: Path) -> Path:
     """Where the translation of a PDF or image is written as text."""
     return _folder_of(src) / f"{src.stem}.en.txt"
+
+
+def _printed_copy(src: Path) -> Path:
+    """Where a web page is kept as the browser printed it."""
+    return _folder_of(src) / f"{src.stem}.printed.pdf"
 
 
 def _side_by_side_copy(src: Path) -> Path:

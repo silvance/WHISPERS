@@ -571,6 +571,24 @@ one is its conversation. The side-by-side PDF then gets:
 On request, each conversation with foreign-language text is also written on
 its own, as a side-by-side PDF and a text listing in a folder beside the PDF.
 
+**A report saved as a web page (HTML) is printed, then treated as a PDF.**
+A forensic tool can save the same report as a PDF or as HTML, and now and
+then the PDF is the poorer copy: one export drew every chat bubble with its
+sender and time and left out what was said. An `.html` file added to a batch
+is printed to a PDF by the browser already on the machine (Microsoft Edge,
+then Google Chrome), run without a window, and that PDF goes through
+everything above. Nothing is added to the bundle for it. The browser is
+started with background networking off, a proxy where nothing listens and no
+name resolving, so neither it nor the page can fetch or send anything, and
+with a temporary profile that is deleted afterwards. The printed PDF is kept
+beside the translation (`<name>.printed.pdf`), and the first page records the
+HTML file's SHA-256, the browser and version that printed it, and the printed
+PDF's SHA-256. Where no browser is found or it will not print, the page's
+text is read with the standard library and written as a reading copy, and
+Result says so. `WHISPERS_BROWSER` names another Chromium-based browser. This
+has been tested on a made-up page laid out like a chat report, with Edge on
+the Windows CI runner; it has not been run on a real Cellebrite HTML export.
+
 A line that only says who a message is from or to is kept apart from the
 message under it and left as it is written. With a numeric account and a
 nickname in Chinese, that line read as Chinese, was joined to the message

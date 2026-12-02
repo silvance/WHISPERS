@@ -962,7 +962,9 @@ original paragraph under its translation, for checking.
 
 ### A forensic report, or many files
 
-1. Under **Files**, press **Add files…**, or drop the files on the card.
+1. Under **Files**, press **Add files…**, or drop the files on the card. A
+   report saved as a web page (`.html`) is added the same way: see
+   [A report saved as a web page](#a-report-saved-as-a-web-page).
 2. Under **Write each PDF as**, choose **Side by side** (the default) or
    **Reading copy** (both are described below).
 3. Under **Also write, for each PDF or image**, clear the copies you do not
@@ -983,8 +985,8 @@ file that was skipped is listed there too, with the reason.
 
 ### Where the files go
 
-Everything written for a PDF or an image goes into a folder of its own beside
-the original, named after it: `report.pdf` gets the folder
+Everything written for a PDF, an image or a web page goes into a folder of
+its own beside the original, named after it: `report.pdf` gets the folder
 `report translation`. A batch of twenty reports leaves twenty folders beside
 them and nothing else, and each folder can be handed on as it is. A text file
 has one translation, `<name>.en.txt`, which stays beside it.
@@ -1112,6 +1114,57 @@ Worth knowing:
   whoever maintains WHISPERS what the box looks like.
 - If **System status** shows **PDF bookmarks (pypdf)** as not installed, the
   list is there without bookmarks and without rows that can be clicked.
+
+### A report saved as a web page
+
+Cellebrite can save the same report as a PDF or as a web page (HTML). Use the
+web page when the PDF is the poorer copy. One PDF export drew every chat
+bubble with its sender and its time and left out what was said, while the
+HTML export of the same report had the messages.
+
+Add the `.html` file under **Files** as you would a PDF. With **Side by
+side** chosen, WHISPERS:
+
+1. has the browser already on this machine (Microsoft Edge, or Google Chrome
+   if there is no Edge) print the page to a PDF, without opening a window;
+2. keeps that PDF in the file's folder as `<name>.printed.pdf`;
+3. reads and translates the printed PDF as it would any report, and writes
+   the same files, named after the web page.
+
+The first page of `<name>.en.pdf` records both files: the web page's name and
+SHA-256, then which browser and version printed it, and the name and SHA-256
+of the printed PDF. The page numbers in the translation are those of the
+printed PDF. The browser decides where one page ends and the next begins, so
+they are not the page numbers of any PDF Cellebrite made.
+
+Nothing leaves the machine. The browser is started with its own network use
+turned off and with every address pointed at nothing, so neither it nor the
+page can fetch or send anything. It gets a profile of its own for the job,
+not the one a person uses, and that profile is deleted when the page has
+printed.
+
+If the page cannot be printed, its text is still read. That happens when no
+browser is found, or when the browser will not print (a policy on the machine
+can stop it). The page is then written as a **reading copy**, as text, and
+**Result** says why. A reading copy of a web page has no page numbers.
+
+Worth knowing:
+
+- This was built and tested with a made-up page laid out like a chat report.
+  It has not yet been run on a real Cellebrite HTML export. If one comes out
+  wrong, the printed PDF shows what the browser made of it.
+- Only the file you add is printed. A report saved as several web pages
+  needs each one added.
+- Pictures and styles in a folder beside the page are used, as they are on
+  disk. Anything the page asks for from the internet is not fetched.
+- The list of conversations is made only if the printed pages have the box
+  with a **Participants:** line that a PDF report has. A web page set out
+  another way is written as one file.
+- A long page takes a while to print. The browser is stopped if it has not
+  finished after 30 minutes, and the page is then written as a reading copy.
+- Before giving up on a PDF with empty bubbles, try **Extract from
+  image/PDF…** on it. The text can be in the file even when the bubbles show
+  none, and WHISPERS reads the text in the file, not the picture of it.
 
 ### Reading copy: emails and letters
 
@@ -1296,6 +1349,8 @@ rules out half the possibilities in one look.
 | The first page says pictures were not read | Tick **Read the text in every picture, small ones too (slower)** and run it again, or open those pages in the original. |
 | A chat export was not split into conversations | Its conversations are found by the **Participants:** line of the box each starts with. A report laid out another way is written as one file; say what its box looks like to whoever maintains WHISPERS. |
 | The PDF has a list of conversations but no bookmarks | **System status** shows whether **PDF bookmarks (pypdf)** is in this copy. If it is, Result says why they could not be added. |
+| A PDF report shows chat bubbles with no message in them | Try **Extract from image/PDF…** on it: the text may be in the file all the same. If it is not, save the report from Cellebrite as HTML and add that file instead. See [A report saved as a web page](#a-report-saved-as-a-web-page). |
+| A web page was written as a reading copy, not side by side | **Result** says why: no browser was found (Microsoft Edge or Google Chrome), or the browser did not print it. A machine's policy can stop a browser printing without a window; whoever looks after the machine can say. |
 | The side-by-side page is sideways | The page is stored that way in the PDF. The passages are still marked where they are; turn the view in your PDF reader. |
 | Every message of a scanned chat starts with the sender's name, oddly translated | On a scanned page the sender's line and the message can be read as one paragraph, and are then translated together. A report exported with its text (not as pictures of pages) keeps them apart. |
 | Passages marked "no language pack" | This copy cannot translate that language. The passages are marked for a linguist; a build with that pack can translate them. |

@@ -510,6 +510,119 @@ def test_a_file_with_no_conversations_says_so_when_asked_to_write_them_out(
     )
 
 
+WEB_PAGE = (
+    "<html><head><meta charset='utf-8'><style>p { color: red }</style></head><body>"
+    "<h2>Conversation - Instant Messages (1)</h2><div>From: 20481375 Karim Haddad</div>"
+    "<div>مرحبا</div><div>3/4/2021 9:15:07 AM(UTC+0)</div></body></html>"
+)
+
+
+def _stand_in_browser(module, monkeypatch, pdf=None, fails=None):
+    """A browser for the page to find: it "prints" by handing over ``pdf``."""
+    import shutil
+    from pathlib import Path
+
+    monkeypatch.setattr(module.webpage, "find_browser", lambda: Path("a-browser"))
+
+    def print_to_pdf(page, out, **_):
+        if fails is not None:
+            raise RuntimeError(fails)
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(pdf, out)
+        return module.webpage.Printed(Path(out), "Stand-in Browser 1.0")
+
+    monkeypatch.setattr(module.webpage, "print_to_pdf", print_to_pdf)
+
+
+def test_a_report_saved_as_a_web_page_is_printed_and_written_side_by_side(
+    page, report_pdf, monkeypatch
+):
+    from whispers.side_by_side import sha256_of
+
+    tab, root, tmp_path, module = page
+    _stand_in_translation(module, monkeypatch)
+    _stand_in_browser(module, monkeypatch, pdf=report_pdf)
+    tab._translate_lang_codes["Spanish"] = "es"
+    src = tmp_path / "chat.html"
+    src.write_text(WEB_PAGE, encoding="utf-8")
+    tab._translate_files_worker([src], set())
+    _settle(root)
+    folder = tmp_path / "chat translation"
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "chat.en.docx",
+        "chat.en.pdf",
+        "chat.en.txt",
+        "chat.ocr.txt",
+        "chat.printed.pdf",
+    ]
+    # What is recorded is the file that was handed over, and what printed it.
+    listing = (folder / "chat.en.txt").read_text(encoding="utf-8")
+    assert f"File: chat.html\nSHA-256: {sha256_of(src)}\n" in listing
+    assert (
+        "Printed as pages by Stand-in Browser 1.0: chat.printed.pdf, SHA-256 "
+        f"{sha256_of(folder / 'chat.printed.pdf')}"
+    ) in listing
+    assert "[1] Spanish" in listing
+    assert _output(tab).endswith(
+        "Printed as pages by Stand-in Browser 1.0 (chat.printed.pdf). Written to "
+        'chat.en.pdf, in the folder "chat translation".'
+    )
+    assert _output(tab).startswith("Found:\n\nchat.html: Foreign-language text on")
+    # Asked about before a second run replaces it.
+    assert "chat.printed.pdf" in {p.name for p in tab._outputs_of(src)}
+
+
+def test_a_web_page_that_cannot_be_printed_is_still_read(page, monkeypatch):
+    tab, root, tmp_path, module = page
+    _stand_in_browser(module, monkeypatch, fails="Policy does not allow this.")
+    src = tmp_path / "chat.html"
+    src.write_text(WEB_PAGE, encoding="utf-8")
+    tab._translate_files_worker([src], set())
+    _settle(root)
+    folder = tmp_path / "chat translation"
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "chat.en.docx",
+        "chat.en.txt",
+        "chat.ocr.txt",
+    ]
+    # Its text, as the page gives it: no markup, no styles.
+    assert (folder / "chat.ocr.txt").read_text(encoding="utf-8").splitlines() == [
+        "Conversation - Instant Messages (1)",
+        "From: 20481375 Karim Haddad",
+        "مرحبا",
+        "3/4/2021 9:15:07 AM(UTC+0)",
+    ]
+    assert "<ar: مرحبا>" in (folder / "chat.en.txt").read_text(encoding="utf-8")
+    said = _output(tab)
+    assert "chat.html: could not be printed as pages (" in said
+    assert "Policy does not allow this.), so it was written as a reading copy." in said
+
+
+def test_without_a_browser_a_web_page_is_written_as_a_reading_copy(page, monkeypatch):
+    tab, root, tmp_path, module = page
+    monkeypatch.setattr(module.webpage, "find_browser", lambda: None)
+    src = tmp_path / "chat.html"
+    src.write_text(WEB_PAGE, encoding="utf-8")
+    assert not tab._writes_side_by_side(src)
+    assert "chat.printed.pdf" not in {p.name for p in tab._outputs_of(src)}
+    tab._translate_files_worker([src], set())
+    _settle(root)
+    folder = tmp_path / "chat translation"
+    assert "<ar: مرحبا>" in (folder / "chat.en.txt").read_text(encoding="utf-8")
+    assert not (folder / "chat.en.pdf").exists()
+    assert (
+        "chat.html: no browser was found to print it as pages (Microsoft Edge or "
+        "Google Chrome), so it was written as a reading copy."
+    ) in _output(tab)
+    # Asked for as a reading copy, there is nothing to explain.
+    tab.pdf_output_var.set(module.READING_COPY)
+    tab._set_translate_output("")
+    tab._translate_files_worker([src], set())
+    _settle(root)
+    assert "no browser" not in _output(tab)
+    assert tab.translate_status_var.get().startswith("Done: translated 1")
+
+
 def test_settings_are_remembered(page):
     tab, _, _, module = page
     tab.apply_settings(

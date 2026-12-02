@@ -532,6 +532,20 @@ recording containing that person speaking for more than three seconds.
       folder `conversations` inside the file's folder holds a PDF and a text
       listing for each conversation with foreign-language text. A PDF that is
       not a chat export is written as before.
+- [ ] A report saved as a web page: batch a Cellebrite HTML export of a chat,
+      side by side. No browser window opens. The folder `<name> translation`
+      holds `<name>.printed.pdf`, which looks like the page in a browser
+      (bubbles coloured, every message there), and `<name>.en.pdf`, whose
+      first page gives the `.html` file's SHA-256 and a line "Printed as
+      pages by Microsoft Edge <version>" with the printed PDF's SHA-256.
+      Message bodies are highlighted and numbered; sender lines are not.
+      Result says which browser printed it. With the network cable out the
+      result is the same. Afterwards `%TEMP%` holds no folder starting
+      `whispers-browser-`.
+- [ ] A web page without a browser: set `WHISPERS_BROWSER` to a file that
+      does not exist, start WHISPERS and batch the same `.html`. It is
+      written as a reading copy (`<name>.en.txt`), and Result says no
+      browser was found.
 - [ ] Where the files go: batch two PDFs from one folder. Each gets a folder
       of its own beside it, `<name> translation`, holding everything written
       for it; nothing else is added beside the originals. With **A Word
