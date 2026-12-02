@@ -12,10 +12,10 @@ that is in another language. The copy reads as the report does: its boxes,
 its bubbles and its links are the report's own, because nothing of the page
 is taken apart and built again. The page is read as a run of text and tags,
 the text between two breaks is a passage, and what is added goes in at the
-end of a passage. No tag of the report is moved or removed, so a report
-written another way than the one this was made from still comes out whole.
+end of a passage. No tag of the report is moved, so a report written
+another way than the one this was made from still comes out whole.
 
-Three more things are done with what the page shows:
+Four more things are done with what the page shows:
 
 - **Conversations.** A conversation starts at the passage that names its
   members ("Participants:"), in the table that holds it. Each gets a line
@@ -29,6 +29,10 @@ Three more things are done with what the page shows:
 - **Addresses.** The copy is written in a folder beside the page, so every
   address in it that is relative to the page is rewritten to lead back to
   the report's folder. Nothing the report holds is copied or changed.
+- **Source Info.** Under every message a report names the files of the
+  extraction the message was read from, and where in each: several long
+  lines to a message of a few words. On request they are left out of the
+  copy (:func:`read`, ``without_sources``). The report itself keeps them.
 
 A page that builds what it shows with a script has little text to find this
 way; that one has to be printed (see :mod:`whispers.webpage`).
@@ -42,6 +46,7 @@ import html
 import os
 import re
 import tempfile
+from array import array
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
@@ -73,6 +78,10 @@ _BLOCKS = frozenset(
 _UNSEEN = frozenset(
     "script style head title noscript template svg select textarea".split()
 )
+# Tags that hold nothing, and so have no end.
+_VOID = frozenset(
+    "area base br col embed hr img input link meta param source track wbr".split()
+)
 # The attributes of a tag that hold an address.
 _ADDRESSES = frozenset("src href poster data background".split())
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
@@ -82,6 +91,21 @@ _CSS_IMPORT = re.compile(r"""(@import\s+)(['"])([^'"]+)\2""", re.IGNORECASE)
 _MOST_BOX_LINES = 80
 # The field a message ends with: what comes before it is not a box's.
 _ENDS_MESSAGE = frozenset({"Source Info"})
+# What a message's Source Info block starts with, and anything on that line.
+_SOURCE = re.compile(r"^Source Info\s*[:：]\s*(.*)$", re.IGNORECASE)
+# The name a line starts with: "Source file: ".
+_LABEL = re.compile(r"^[A-Z][A-Za-z ]{0,30}[:：]\s*")
+# A file of an extraction, by the folders that lead to it: the first of them.
+_PATH = re.compile(r"^([^\s/\\][^/\\]*)[/\\]\S")
+# Where in a file something was read: "… : 0x1A2B3", "… : (Size: 4096 bytes)".
+_PLACE = re.compile(r"\s:\s*(?:0x[0-9A-Fa-f]+\b|\((?:Table|Size)\s*:)")
+# The same where a page gives it a cell of its own.
+_PLACE_ALONE = re.compile(r"^(?:0x[0-9A-Fa-f]+|\((?:Table|Size)\s*:[^)]*\))$")
+# What may stand between a passage and the break that ends it.
+_INLINE = re.compile(
+    r"^(?:\s|</?(?:a|b|code|em|font|i|small|span|strong|tt|u)\b[^<>]*>)*$",
+    re.IGNORECASE,
+)
 # Fewer than this many boxes, and the page is not a set of conversations.
 _FEWEST = 2
 # A picture the page only shows (no link leads to it) is read when its
@@ -128,6 +152,8 @@ class Line:
     end: int
     # A line that only says who a message is from or to: not translated.
     who: bool = False
+    # Part of a message's Source Info block that the copy is written without.
+    left_out: bool = False
 
 
 @dataclass
@@ -206,6 +232,10 @@ class Page:
     styles: List[Tuple[int, int]] = field(default_factory=list)
     # The Tesseract languages its pictures were read with.
     ocr: Optional[str] = None
+    # The pieces of the page the copy is written without, and the number of
+    # Source Info blocks they are.
+    cuts: List[Tuple[int, int]] = field(default_factory=list)
+    sources_left_out: int = 0
 
     def conversation_at(self, offset: int) -> int:
         """The number of the conversation ``offset`` is in; 0 before the first."""
@@ -214,7 +244,7 @@ class Page:
 
     def text_read(self) -> str:
         """The text of the page a passage to a line, then what its pictures say."""
-        out = [line.text for line in self.lines]
+        out = [line.text for line in self.lines if not line.left_out]
         for picture in self.pictures:
             if picture.paragraphs:
                 out += ["", f"[Picture {picture.number}: {picture.href}]"]
@@ -370,6 +400,17 @@ class _Reader(HTMLParser):
         # Each table that is open: where it starts, and the passages before it.
         self._tables: List[Tuple[int, int]] = []
         self._links: List[Optional[str]] = []
+        # Where each thing with a start and an end tag starts and ends, in the
+        # order they end; each run of text; each line break. Numbers only: a
+        # report of many thousands of messages has millions of them.
+        self.opens = array("q")
+        self.closes = array("q")
+        self.run_starts = array("q")
+        self.run_ends = array("q")
+        self.break_starts = array("q")
+        self.break_ends = array("q")
+        self._open: List[Tuple[str, int]] = []
+        self._run_start = 0
 
     def _here(self) -> int:
         line, column = self.getpos()
@@ -384,6 +425,8 @@ class _Reader(HTMLParser):
         if self._run:
             self._line_end = at
             self._run = False
+            self.run_starts.append(self._run_start)
+            self.run_ends.append(at)
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
         start = self._here()
@@ -401,6 +444,11 @@ class _Reader(HTMLParser):
             self._unseen += 1
         if tag in _BLOCKS:
             self._end_line()
+        if tag == "br":
+            self.break_starts.append(start)
+            self.break_ends.append(end)
+        elif tag not in _VOID:
+            self._open.append((tag, start))
         if tag == "table":
             self._tables.append((start, len(self.lines)))
         elif tag == "style":
@@ -436,6 +484,13 @@ class _Reader(HTMLParser):
             self._unseen -= 1
         if tag in _BLOCKS:
             self._end_line()
+        for depth in range(len(self._open) - 1, -1, -1):
+            if self._open[depth][0] == tag:
+                # What was left open inside it ends with it, wherever that is.
+                self.opens.append(self._open[depth][1])
+                self.closes.append(end)
+                del self._open[depth:]
+                break
         if tag == "table" and self._tables:
             table, _ = self._tables.pop()
             for box in self.boxes:
@@ -460,6 +515,8 @@ class _Reader(HTMLParser):
         if data.strip():
             if self._line_start is None:
                 self._line_start = start
+            if not self._run:
+                self._run_start = start
             self._run = True
 
     def handle_comment(self, data: str) -> None:
@@ -580,8 +637,140 @@ def _in_folder(href: str, folder: Path, base: str) -> Optional[Path]:
     return target
 
 
-def read(path: PathLike) -> Page:
-    """Read the web page at ``path``: its passages, conversations and pictures."""
+def _root(text: str) -> Optional[str]:
+    """The first folder of the path ``text`` is, if it is a path."""
+    found = None if "://" in text else _PATH.match(text)
+    return found.group(1) if found else None
+
+
+def _names_a_file(text: str, roots: Set[str], held: bool) -> bool:
+    """Whether a passage after the words "Source Info:" is one of its files.
+
+    ``held`` is for a passage the page keeps in one piece with those words:
+    any path will do there. One that only follows them has to start as the
+    files of this extraction do, so that a message which happens to hold a
+    slash is never taken for one.
+    """
+    root = _root(text)
+    if root is None:
+        return held and bool(_PLACE_ALONE.match(text))
+    return held or root in roots
+
+
+def _leave_out_sources(page: Page, reader: _Reader) -> None:
+    """Mark each message's Source Info block, and what of the page it is.
+
+    A block is the passage "Source Info:" and the files named after it. What
+    is cut is each piece of the page that holds nothing else (a table of its
+    own, a row, a paragraph) and, where the block shares its piece with
+    something that stays, only its words and the line breaks that end them.
+    A block this cannot be sure of is left as it is.
+    """
+    lines, source = page.lines, page.text
+    roots = {
+        _root(_LABEL.sub("", line.text)) or ""
+        for line in lines
+        if _PLACE.search(line.text)
+    } - {""}
+    firsts = [box.first for box in reader.boxes]
+
+    def boxed(index: int) -> bool:
+        at = bisect.bisect_right(firsts, index) - 1
+        return at >= 0 and index <= reader.boxes[at].last
+
+    opens, closes = reader.opens, reader.closes
+    cuts: List[Tuple[int, int]] = []
+    first = -1
+    while first + 1 < len(lines):
+        first += 1
+        named = _SOURCE.match(lines[first].text)
+        if named is None or boxed(first):
+            continue
+        rest = named.group(1).strip()
+        if rest and not _names_a_file(rest, roots, True):
+            continue
+        # As far as the passages that follow could be its files at all.
+        far = first
+        while (
+            far + 1 < len(lines)
+            and not lines[far + 1].who
+            and not boxed(far + 1)
+            and _names_a_file(lines[far + 1].text, roots, True)
+        ):
+            far += 1
+        floor = lines[first - 1].end if first else 0
+        limit = lines[far + 1].start if far + 1 < len(lines) else len(source)
+        # The largest piece of the page that starts with the words and holds
+        # only such passages: all of it is the block.
+        held_to = lines[first].end
+        at = bisect.bisect_left(closes, held_to)
+        while at < len(closes) and closes[at] <= limit:
+            if floor <= opens[at] <= lines[first].start:
+                held_to = closes[at]
+            at += 1
+        last = first
+        while last < far and (
+            lines[last + 1].end <= held_to
+            or _names_a_file(lines[last + 1].text, roots, False)
+        ):
+            last += 1
+        if last == first and not rest:
+            continue
+        # Every piece that holds passages of the block whole, and no other.
+        limit = lines[last + 1].start if last + 1 < len(lines) else len(source)
+        whole: List[Tuple[int, int]] = []
+        at = bisect.bisect_left(closes, lines[first].end)
+        while at < len(closes) and closes[at] <= limit:
+            start, end = opens[at], closes[at]
+            at += 1
+            inside = [
+                line
+                for line in lines[first : last + 1]
+                if line.end > start and line.start < end
+            ]
+            if (
+                start < floor
+                or not inside
+                or inside[0].start < start
+                or inside[-1].end > end
+            ):
+                continue
+            while whole and whole[-1][0] >= start:
+                whole.pop()
+            whole.append((start, end))
+
+        def cut(at: int) -> bool:
+            return any(start <= at < end for start, end in whole)
+
+        for index in range(first, last + 1):
+            line = lines[index]
+            line.left_out = True
+            if not cut(line.start):
+                run = bisect.bisect_left(reader.run_starts, line.start)
+                while run < len(reader.run_starts) and (
+                    reader.run_starts[run] < line.end
+                ):
+                    cuts.append((reader.run_starts[run], reader.run_ends[run]))
+                    run += 1
+            # The break that ended the line would leave an empty line.
+            after = lines[index + 1].start if index + 1 < len(lines) else len(source)
+            br = bisect.bisect_left(reader.break_starts, line.end)
+            if br < len(reader.break_starts):
+                at = reader.break_starts[br]
+                if at < after and not cut(at) and _INLINE.match(source[line.end : at]):
+                    cuts.append((at, reader.break_ends[br]))
+        cuts += whole
+        page.sources_left_out += 1
+        first = last
+    page.cuts = sorted(cuts)
+
+
+def read(path: PathLike, *, without_sources: bool = False) -> Page:
+    """Read the web page at ``path``: its passages, conversations and pictures.
+
+    With ``without_sources``, the Source Info block under each message is
+    marked to be left out of everything written from the page.
+    """
     source = Path(path)
     text = decoded(source.read_bytes())
     reader = _Reader(text)
@@ -625,6 +814,8 @@ def read(path: PathLike) -> Page:
             # Under the link to it, rather than inside one.
             picture.at, picture.linked = mention.after, True
     page.pictures = list(found.values())
+    if without_sources:
+        _leave_out_sources(page, reader)
     return page
 
 
@@ -702,7 +893,7 @@ def translate(
     items: List[Tuple[int, str, Optional[int], Optional[int], int]] = [
         (line.end, line.text, index, None, 0)
         for index, line in enumerate(page.lines)
-        if not line.who
+        if not line.who and not line.left_out
     ]
     for picture in page.pictures:
         items += [
@@ -749,6 +940,11 @@ def header_lines(translated: Translated) -> List[str]:
     lines.append(f"Passages read: {len(page.lines)}")
     if page.conversations:
         lines.append(f"Conversations: {len(page.conversations)}")
+    if page.sources_left_out:
+        lines.append(
+            f"Source Info blocks left out: {page.sources_left_out} (the files "
+            "each message was read from; the report itself has them)"
+        )
     done = [m for m in translated.marked if not m.piece.missing]
     missing = [m for m in translated.marked if m.piece.missing]
     for name, count in translated.tally(done).items():
@@ -1095,7 +1291,15 @@ def _top(translated: Translated) -> str:
         "added in a green box under each passage that is in another language. "
         "Each box has the number the passage has in the text listing and the "
         "Word table. A red box is a language this copy of WHISPERS has no pack "
-        "for. Nothing else of the report is changed, and the report itself is "
+        "for. "
+        + (
+            "The Source Info block under each message, which names the files "
+            "of the extraction the message was read from, is left out of this "
+            "copy. "
+            if page.sources_left_out
+            else ""
+        )
+        + "Nothing else of the report is changed, and the report itself is "
         "untouched.</div>",
         f'<div class="whispers-small">{facts}</div>',
     ]
@@ -1229,6 +1433,8 @@ def write(
         (start, end, _css(page.text[start:end], prefix, page.base))
         for start, end in page.styles
     ]
+    # Last: a piece that is left out is not written again in part.
+    replaced += [(start, end, "") for start, end in page.cuts]
     added: Dict[int, List[str]] = {page.top: [_top(translated)]}
     with_text = sorted({m.picture for m in translated.marked if m.picture is not None})
     for mark in translated.marked:

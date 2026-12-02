@@ -593,6 +593,12 @@ beside the page):
   the rest and shown under the thumbnail, with a link to a page that shows
   the picture with its passages marked and the English beside it. Only
   files inside the report's folder are opened.
+- The Source Info block under each message (the files of the extraction the
+  message was read from, and where in each) is left out of the copy unless
+  its box is cleared. A block is cut only where it is plainly one: the words
+  "Source Info:" followed by paths of the extraction. The pieces of the page
+  that hold nothing else go whole; where a block shares its piece with a
+  message, only its words and line breaks go. The report keeps every block.
 - The copy needs no browser to make and no script to read. It is written in
   UTF-8 with a byte-order mark, which outranks whatever character set the
   page names for itself.

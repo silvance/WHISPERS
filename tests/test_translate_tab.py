@@ -524,6 +524,7 @@ WEB_PAGE = (
     + _web_box(1, "Karim Haddad")
     + "<div>From: 20481375 Karim Haddad</div><div>مرحبا</div>"
     "<div>3/4/2021 9:15:07 AM(UTC+0)</div>"
+    "<div class='src'><b>Source Info:</b><br>made-up.zip/data/chats.db : 0x1A2B3</div>"
     + _web_box(2, "Hans Brandt")
     + "<div>From: hans_b Hans Brandt</div><div>OK, see you there.</div></body></html>"
 )
@@ -597,18 +598,22 @@ def test_a_report_saved_as_a_web_page_is_copied_with_its_english_in_it(
     assert "<div>From: 20481375 Karim Haddad</div>" in copy
     assert '<img src="../logo.png">' in copy
     assert 'id="whispers-c2"' in copy and "Conversations (2)" in copy
+    # Without the files the message was read from, which the box is ticked for.
+    assert "chats.db" not in copy and "<div class='src'>" not in copy
     listing = (folder / "chat.en.txt").read_text(encoding="utf-8")
     assert "File: chat.html\nSHA-256: " in listing
+    assert "Source Info blocks left out: 1 (the files each message" in listing
     assert "[1] Arabic\n    Original: مرحبا\n    English:  <ar: مرحبا>" in listing
     # The text as it was read: no markup, no styles.
     read = (folder / "chat.ocr.txt").read_text(encoding="utf-8").splitlines()
     assert read[:3] == ["1", "Start Time: 3/1/2021 9:15:07 AM(UTC+0)", "Participants:"]
-    assert "p { color: red }" not in read
+    assert "p { color: red }" not in read and "Source Info:" not in read
     assert _output(tab) == (
         "Found:\n\nchat.html: 1 foreign-language passage(s) in 1 of 2 "
         "conversation(s). Translated 1 of Arabic. Written to chat.en.html, in the "
-        'folder "chat translation". It starts with a list of its 2 conversations, '
-        "which is also in chat.en.conversations.xlsx."
+        'folder "chat translation". The Source Info block of 1 message(s) is left '
+        "out of it. It starts with a list of its 2 conversations, which is also "
+        "in chat.en.conversations.xlsx."
     )
     assert tab.translate_status_var.get().startswith("Done: translated 1, extracted 1")
     # With every extra copy cleared, the copy of the page is all there is.
@@ -620,6 +625,13 @@ def test_a_report_saved_as_a_web_page_is_copied_with_its_english_in_it(
     ):
         variable.set(False)
     assert {p.name for p in tab._outputs_of(src)} == {"chat.en.html", "pictures"}
+    # With its box cleared, the copy has every Source Info block of the page.
+    tab.web_without_sources_var.set(False)
+    tab._translate_files_worker([src], set())
+    _settle(root)
+    copy = (folder / "chat.en.html").read_text(encoding="utf-8-sig")
+    assert "<br>made-up.zip/data/chats.db : 0x1A2B3</div>" in copy
+    assert "left out" not in _output(tab)
 
 
 def test_a_web_page_is_printed_as_a_pdf_when_that_is_asked_for(
@@ -717,6 +729,7 @@ def test_settings_are_remembered(page):
             "list_conversations": False,
             "split_conversations": True,
             "web_as_pdf": True,
+            "web_without_sources": False,
         }
     )
     assert tab.get_settings() == {
@@ -729,10 +742,12 @@ def test_settings_are_remembered(page):
         "list_conversations": False,
         "split_conversations": True,
         "web_as_pdf": True,
+        "web_without_sources": False,
     }
     # A copy that has never saved the newer settings keeps the defaults.
     tab.apply_settings({})
     assert tab.get_settings()["web_as_pdf"] is False
+    assert tab.get_settings()["web_without_sources"] is True
     assert tab.get_settings()["read_pictures"] is False
     assert tab.get_settings()["list_conversations"] is True
     assert tab.get_settings()["split_conversations"] is False

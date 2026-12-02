@@ -546,6 +546,14 @@ recording containing that person speaking for more than three seconds.
       conversation leads to the previous one, the next one and the list,
       and the button in the corner of the window returns to the list.
       `Report.en.conversations.xlsx` has a row for each.
+- [ ] Source Info of a web page: in `Report.en.html` no message has a
+      **Source Info:** block under it, and no gap is left where each was;
+      the messages, their times, their attachments and each conversation's
+      box (with its **Source file:** lines) are all there. The top of the
+      copy and Result give the number left out, which is the number of
+      messages. `Report.html` still has every block. With **Leave the
+      Source Info block under each message out of the copy of a web page**
+      cleared, the copy has every block again.
 - [ ] Pictures of a web page: a message with a picture attachment that has
       foreign-language text shows its English under the thumbnail. **Open
       the picture with its translation** shows the picture at full size

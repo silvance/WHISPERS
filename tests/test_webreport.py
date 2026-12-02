@@ -517,3 +517,157 @@ def test_translating_is_given_what_was_asked(tmp_path):
     assert {m.piece.language for m in done.marked} >= {"es"}
     with pytest.raises(webreport.CancelledError):
         partial(forced=None, cancelled=lambda: True)
+
+
+# A file of the made-up extraction and where in it, as a report writes them.
+PLACE = "made-up.zip/data/chats.db : 0x1A2B3 (Table: message, Size: 4096 bytes)"
+LOG = "made-up.zip/data/chats.db-wal : 0x77F0 (Size: 512 bytes)"
+FILE = "made-up.zip/media/34.pic"
+# The Source Info block of a message, laid out one way and another.
+SOURCES = {
+    "a piece of its own": (
+        f"<div class='src'><b>Source Info:</b><br>{PLACE}<br>{LOG}<br>{FILE}</div>"
+    ),
+    "a paragraph to a line": (
+        f"<p><b>Source Info:</b></p><p>{PLACE}</p><p>{LOG}</p><p>{FILE}</p>"
+    ),
+    "a table": (
+        "<div><table><tr><td>Source Info:</td></tr>"
+        f"<tr><td>{PLACE}</td></tr><tr><td>{LOG}</td></tr><tr><td>{FILE}</td></tr>"
+        "</table></div>"
+    ),
+    "lines among the messages": (
+        f"<span>Source Info:</span><br>{PLACE}<br>{LOG}<br>{FILE}<br>"
+    ),
+    "on the line of its name": (
+        f"<div><b>Source Info:</b> {PLACE}</div><div>{LOG}</div><div>{FILE}</div>"
+    ),
+    "a cell to each part": (
+        "<table><tr><td>Source Info:</td></tr><tr><td>made-up.zip/data/chats.db"
+        "</td><td>0x1A2B3</td><td>(Size: 4096 bytes)</td></tr></table>"
+    ),
+    "tags never closed": f"<p>Source Info:<p>{PLACE}<p>{LOG}<p>{FILE}",
+}
+
+
+def sourced(folder, sources, last=""):
+    """A made-up page of three messages, each with ``sources`` under it."""
+    folder.mkdir(parents=True, exist_ok=True)
+    page = folder / "Report.html"
+    page.write_text(
+        "<html><head><meta charset='utf-8'></head><body><h2>Chats (1)</h2>"
+        "<div class='bubble'><div>From: 20481375 Lena Fischer</div>"
+        f"<div>{CHINESE}</div><div><b>3/4/2021 9:15:07 AM(UTC+0)</b></div></div>"
+        f"{sources}"
+        # A message that does not say who it is from, and holds slashes.
+        "<div class='bubble'><div>3/4 works, see example.org/page and/or call"
+        f"</div><div><b>3/4/2021 9:16:40 AM(UTC+0)</b></div></div>{sources}"
+        "<div class='bubble'><div>From: owner_01 Alex Morgan</div><div>OK</div>"
+        f"<div><b>3/4/2021 9:17:02 AM(UTC+0)</b></div></div>{last or sources}"
+        "<h2>Contacts (2)</h2><p>docs/readme.txt</p>"
+        "<p>made-up.zip/data/contacts.db</p></body></html>",
+        encoding="utf-8",
+    )
+    return page
+
+
+SAID = [
+    "Chats (1)",
+    "From: 20481375 Lena Fischer",
+    CHINESE,
+    "3/4/2021 9:15:07 AM(UTC+0)",
+    "3/4 works, see example.org/page and/or call",
+    "3/4/2021 9:16:40 AM(UTC+0)",
+    "From: owner_01 Alex Morgan",
+    "OK",
+    "3/4/2021 9:17:02 AM(UTC+0)",
+    "Contacts (2)",
+    "docs/readme.txt",
+    "made-up.zip/data/contacts.db",
+]
+
+
+@pytest.mark.parametrize("layout", sorted(SOURCES))
+def test_the_source_info_under_each_message_is_left_out_on_request(tmp_path, layout):
+    source = sourced(tmp_path / "export", SOURCES[layout])
+    # Unasked, everything is read and nothing is cut.
+    whole = webreport.read(source)
+    assert whole.sources_left_out == 0 and not whole.cuts
+    assert sum("Source Info" in line.text for line in whole.lines) == 3
+    page = webreport.read(source, without_sources=True)
+    assert page.sources_left_out == 3
+    # Every passage that is not of a block stays, and only those: a message
+    # with slashes in it is not a file, nor is a path in another part.
+    assert [line.text for line in page.lines if not line.left_out] == SAID
+    assert page.text_read().splitlines() == SAID
+    done = translated(page)
+    assert [m.piece.original for m in done.marked] == [CHINESE]
+    assert (
+        "Source Info blocks left out: 3 (the files each message was read from; "
+        "the report itself has them)"
+    ) in webreport.header_lines(done)
+    out = tmp_path / "export" / "Report translation" / "Report.en.html"
+    webreport.write(done, out)
+    copy = out.read_text(encoding="utf-8-sig")
+    assert "The Source Info block under each message" in copy
+    shown = copy[copy.index("<h2>Chats") :]
+    # None of a block is in the copy, and no empty line stands where it was.
+    assert "Source Info" not in shown and "chats.db" not in shown
+    assert "<br><br>" not in shown
+    # What is left reads as the page did without them, in the same order.
+    again = [line.text for line in webreport.read(out).lines]
+    assert again[again.index("Chats (1)") :] == SAID[:3] + [
+        f"1<zh: {CHINESE}>",
+        *SAID[3:],
+    ]
+    # The page that was read is as it was.
+    assert source.read_text(encoding="utf-8").count("Source Info:") == 3
+
+
+def test_what_is_not_surely_a_source_info_block_is_left_in(tmp_path):
+    # Words after the name that are no file; the name with nothing after it;
+    # and a block that is followed by a path of some other place.
+    source = sourced(
+        tmp_path / "a",
+        "<div><b>Source Info:</b><br>see the appendix</div>",
+        last=f"<span>Source Info:</span><br>{PLACE}<br>other.zip/data/x.db<br>",
+    )
+    page = webreport.read(source, without_sources=True)
+    assert page.sources_left_out == 1
+    assert [line.text for line in page.lines if line.left_out] == [
+        "Source Info:",
+        PLACE,
+    ]
+    out = tmp_path / "a" / "t" / "Report.en.html"
+    webreport.write(translated(page), out)
+    copy = out.read_text(encoding="utf-8-sig")
+    assert copy.count("<div><b>Source Info:</b><br>see the appendix</div>") == 2
+    assert "other.zip/data/x.db<br><h2>Contacts (2)</h2>" in copy
+    # In a box, the files of a conversation are part of what it says.
+    boxed = webreport.read(report(tmp_path / "export"), without_sources=True)
+    assert boxed.sources_left_out == 3
+    assert boxed.conversations[0].value("Source file") == (
+        "made-up.zip/data/chats.db : 0x1A2B3\nmade-up.zip/a.db"
+    )
+    assert "made-up.zip/a.db" in boxed.text_read()
+    assert "Source Info" not in boxed.text_read()
+
+
+def test_a_block_inside_its_message_goes_and_the_message_stays(tmp_path):
+    folder = tmp_path / "export"
+    folder.mkdir()
+    source = folder / "Report.html"
+    source.write_text(
+        "<html><body><div class='bubble'>From: hans_b Hans Brandt<br>"
+        f"{SPANISH}<br><b>3/4/2021 9:15:07 AM(UTC+0)</b><br><i>Source Info:</i>"
+        f"<br><a href='files/chats.db'>{PLACE}</a><br>{FILE}</div>"
+        "<p>End of report</p></body></html>",
+        encoding="utf-8",
+    )
+    page = webreport.read(source, without_sources=True)
+    assert page.sources_left_out == 1
+    out = folder / "t" / "Report.en.html"
+    webreport.write(translated(page), out)
+    copy = out.read_text(encoding="utf-8-sig")
+    assert "<b>3/4/2021 9:15:07 AM(UTC+0)</b><br></div><p>End of report</p>" in copy
+    assert f"<es: {SPANISH}>".replace("<", "&lt;").replace(">", "&gt;") in copy

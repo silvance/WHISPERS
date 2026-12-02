@@ -1137,7 +1137,9 @@ changed. It holds:
 - `Report.en.html`: **the report as it was, with the English in it.** Open
   it in a browser. Every box, bubble and link is the report's own. Under
   each passage in another language is a green box with its number and its
-  English. A red box is a language this copy has no pack for.
+  English. A red box is a language this copy has no pack for. The one
+  thing left out is the Source Info block under each message: see
+  [Without the Source Info blocks](#without-the-source-info-blocks).
 - A list of the conversations at the top of that page, when the report has
   more than one. Each row leads to its conversation. Above each
   conversation is a line that leads to the one before, the one after, and
@@ -1187,6 +1189,33 @@ rest of the report.
 OCR misreads, more so on photographs than on screenshots. The page for a
 picture shows it beside what was read so that the two can be compared.
 
+#### Without the Source Info blocks
+
+Under every message Cellebrite writes **Source Info:** and the files of the
+extraction the message was read from, with the place in each: several long
+lines under a message that may be two words. In a conversation of any
+length they are most of the page.
+
+**Leave the Source Info block under each message out of the copy of a web
+page** is ticked to start with. The copy is then written without them:
+
+- The messages follow one another as they do in the app. Nothing else of
+  the report is left out.
+- The top of the copy, the text listing and **Result** say how many blocks
+  were left out.
+- They are left out of the text listing, the Word table and the text as it
+  was read as well, and nothing in them is translated.
+- **The report itself keeps them.** `Report.html` is not changed. To cite
+  where a message was read from, look the message up there.
+- The files named in a conversation's own box (**Source file:**) stay.
+- A block is left out only when it is plainly one: the words **Source
+  Info:** followed by files of the extraction. Anything else is left as it
+  is, so a block set out in a way WHISPERS does not know stays in the copy.
+
+Clear the box to have the copy hold every block, as the report does. It has
+no effect on a web page written as a PDF, which is the page as the browser
+prints it.
+
 #### As a PDF instead
 
 Tick **Write a web page as a side-by-side PDF instead** to get the same kind
@@ -1214,7 +1243,7 @@ opening a window, and that PDF is translated like any other:
   made-up pages laid out the same way. It has not yet been run on a real
   export. The page is read as text and tags without being taken apart, so
   a report written differently should still come out whole; what can differ
-  is whether its conversations are found.
+  is whether its conversations and its Source Info blocks are found.
 - The conversations are found by the **Participants:** line of the box each
   starts with. A page with fewer than two is written without a list.
 - One page for the whole report, as Cellebrite writes it. A very large
@@ -1415,6 +1444,7 @@ rules out half the possibilities in one look.
 | A chat export was not split into conversations | Its conversations are found by the **Participants:** line of the box each starts with. A report laid out another way is written as one file; say what its box looks like to whoever maintains WHISPERS. |
 | The PDF has a list of conversations but no bookmarks | **System status** shows whether **PDF bookmarks (pypdf)** is in this copy. If it is, Result says why they could not be added. |
 | A PDF report shows chat bubbles with no message in them | Try **Extract from image/PDF…** on it: the text may be in the file all the same. If it is not, save the report from Cellebrite as HTML and add that file instead. See [A report saved as a web page](#a-report-saved-as-a-web-page). |
+| The copy of a web page still has the Source Info blocks, or some of them | The box **Leave the Source Info block under each message out of the copy of a web page** is cleared, or the report sets its blocks out in a way WHISPERS does not take for one (it leaves in anything it is not sure of). The top of the copy says how many were left out. |
 | The copy of a web page has no pictures or looks unstyled | It was moved out of the export folder. Put the `<name> translation` folder back beside the page it was made from. |
 | A picture in a web page was not translated | It may be one the page only shows small (a thumbnail with no link to the file): tick **Read the text in every picture, small ones too**. The top of the copy says how many pictures were read and how many could not be. |
 | A web page asked for as a PDF came out as a copy of the page | **Result** says why: no browser was found (Microsoft Edge or Google Chrome), or the browser did not print it. A machine's policy can stop a browser printing without a window; whoever looks after the machine can say. |

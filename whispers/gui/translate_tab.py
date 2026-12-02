@@ -115,6 +115,8 @@ class TranslateTab:
         self.split_conversations_var = tk.BooleanVar(value=False)
         # A web page is copied with its English in it; printed as a PDF on request.
         self.web_as_pdf_var = tk.BooleanVar(value=False)
+        # Without the files each message was read from, named under it.
+        self.web_without_sources_var = tk.BooleanVar(value=True)
         self._build()
 
     # -- UI construction ---------------------------------------------------
@@ -318,6 +320,16 @@ class TranslateTab:
                     "the browser on this machine (which is given no network)"
                 ),
                 variable=self.web_as_pdf_var,
+                style=Style.CHECK,
+            ).pack(anchor="w")
+            ttk.Checkbutton(
+                batch_frame,
+                text=(
+                    "Leave the Source Info block under each message out of the "
+                    "copy of a web page (the files of the extraction the "
+                    "message was read from)"
+                ),
+                variable=self.web_without_sources_var,
                 style=Style.CHECK,
             ).pack(anchor="w")
             ttk.Label(
@@ -845,6 +857,7 @@ class TranslateTab:
             "list_conversations": bool(self.list_conversations_var.get()),
             "split_conversations": bool(self.split_conversations_var.get()),
             "web_as_pdf": bool(self.web_as_pdf_var.get()),
+            "web_without_sources": bool(self.web_without_sources_var.get()),
         }
 
     def apply_settings(self, data: Dict[str, object]) -> None:
@@ -859,6 +872,7 @@ class TranslateTab:
         self.list_conversations_var.set(bool(data.get("list_conversations", True)))
         self.split_conversations_var.set(bool(data.get("split_conversations", False)))
         self.web_as_pdf_var.set(bool(data.get("web_as_pdf", False)))
+        self.web_without_sources_var.set(bool(data.get("web_without_sources", True)))
 
     def _wants_side_by_side(self) -> bool:
         return self._ocr_available and self.pdf_output_var.get() == SIDE_BY_SIDE
@@ -938,7 +952,9 @@ class TranslateTab:
         Returns whether anything was translated, and what was found.
         """
         self._set_translate_status(f"Reading {src.name}…")
-        page = webreport.read(src)
+        page = webreport.read(
+            src, without_sources=bool(self.web_without_sources_var.get())
+        )
         note = ""
         if page.pictures and self._ocr_available:
             webreport.read_pictures(
@@ -981,6 +997,11 @@ class TranslateTab:
             cancelled=self._cancel_event.is_set,
         )
         said = f' Written to {copy.name}, in the folder "{folder.name}".'
+        if page.sources_left_out:
+            said += (
+                f" The Source Info block of {page.sources_left_out} message(s) "
+                "is left out of it."
+            )
         if len(written) > 1:
             said += (
                 f" {len(written) - 1} picture(s) with foreign-language text "
