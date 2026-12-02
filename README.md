@@ -571,23 +571,43 @@ one is its conversation. The side-by-side PDF then gets:
 On request, each conversation with foreign-language text is also written on
 its own, as a side-by-side PDF and a text listing in a folder beside the PDF.
 
-**A report saved as a web page (HTML) is printed, then treated as a PDF.**
-A forensic tool can save the same report as a PDF or as HTML, and now and
-then the PDF is the poorer copy: one export drew every chat bubble with its
-sender and time and left out what was said. An `.html` file added to a batch
-is printed to a PDF by the browser already on the machine (Microsoft Edge,
-then Google Chrome), run without a window, and that PDF goes through
-everything above. Nothing is added to the bundle for it. The browser is
-started with background networking off, a proxy where nothing listens and no
-name resolving, so neither it nor the page can fetch or send anything, and
-with a temporary profile that is deleted afterwards. The printed PDF is kept
-beside the translation (`<name>.printed.pdf`), and the first page records the
-HTML file's SHA-256, the browser and version that printed it, and the printed
-PDF's SHA-256. Where no browser is found or it will not print, the page's
-text is read with the standard library and written as a reading copy, and
-Result says so. `WHISPERS_BROWSER` names another Chromium-based browser. This
-has been tested on a made-up page laid out like a chat report, with Edge on
-the Windows CI runner; it has not been run on a real Cellebrite HTML export.
+**A report saved as a web page (HTML) is translated where it stands.** A
+forensic tool can save the same report as a PDF or as a folder with a web
+page in it, and now and then the PDF is the poorer copy: one export drew
+every chat bubble with its sender and time and left out what was said. An
+`.html` file added to a batch is copied, with the English put under each
+passage in another language (`<name>.en.html`, in `<name> translation`
+beside the page):
+
+- The page is read as text and tags and is not taken apart: what is added
+  goes in at the end of a passage, and no tag of the report is moved. The
+  copy keeps the report's look, and a report written another way still comes
+  out whole. Addresses relative to the page are rewritten to lead back to
+  the report's folder. Nothing the report holds is copied or changed.
+- Conversations are found by the box that names their participants. The
+  copy starts with a list of them, and each has links to the one before and
+  after.
+- A picture the page links to is read with OCR from the file itself, at
+  full size, not from the thumbnail the page shows. It is known by its
+  content, whatever it is called (`21.pic`). What it says is translated with
+  the rest and shown under the thumbnail, with a link to a page that shows
+  the picture with its passages marked and the English beside it. Only
+  files inside the report's folder are opened.
+- The copy needs no browser to make and no script to read. It is written in
+  UTF-8 with a byte-order mark, which outranks whatever character set the
+  page names for itself.
+
+On request the page is written as a side-by-side PDF instead: the browser
+already on the machine (Microsoft Edge, then Google Chrome) prints it without
+a window, with background networking off, a proxy where nothing listens and
+no name resolving, and a temporary profile that is deleted afterwards. The
+printed PDF is kept, and the translation records the HTML file's SHA-256,
+the browser and version, and the printed PDF's SHA-256. `WHISPERS_BROWSER`
+names another Chromium-based browser.
+
+Both ways were built from the layout of a Cellebrite HTML report and tested
+on made-up pages laid out the same way; printing was also run with Edge on
+the Windows CI runner. Neither has been run on a real export.
 
 A line that only says who a message is from or to is kept apart from the
 message under it and left as it is written. With a numeric account and a

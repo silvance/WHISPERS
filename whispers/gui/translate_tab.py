@@ -21,9 +21,14 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from .. import bookmarks, conversations, webpage
+from .. import bookmarks, conversations, webpage, webreport
 from ..documents import parse, parse_pages, remove_page_furniture
-from ..export import side_by_side_docx, text_to_docx, translation_to_docx
+from ..export import (
+    side_by_side_docx,
+    text_to_docx,
+    translation_to_docx,
+    web_report_docx,
+)
 from ..ocr import (
     OCR_EXTENSIONS,
     extract_pages,
@@ -108,6 +113,8 @@ class TranslateTab:
         # What is made of a chat export that holds many conversations.
         self.list_conversations_var = tk.BooleanVar(value=True)
         self.split_conversations_var = tk.BooleanVar(value=False)
+        # A web page is copied with its English in it; printed as a PDF on request.
+        self.web_as_pdf_var = tk.BooleanVar(value=False)
         self._build()
 
     # -- UI construction ---------------------------------------------------
@@ -240,15 +247,19 @@ class TranslateTab:
             justify="left",
             style=Style.MUTED,
         ).pack(anchor="w", pady=(SPACE_SM, 0))
-        batch_help = "A text file is translated to <name>.en.txt next to it."
+        batch_help = (
+            "A text file is translated to <name>.en.txt next to it. A report "
+            "saved as a web page (.html) is copied with the English under each "
+            "passage in another language (<name>.en.html, in a folder named "
+            '"<name> translation" beside it); add the page itself, and leave it '
+            "in its folder."
+        )
         if self._ocr_available:
             batch_help += (
                 " What is written for a PDF or an image goes into a folder of its "
-                'own beside the original, named "<name> translation". Images and '
-                "scanned pages are read with OCR first. A report saved as a web "
-                "page (.html) is printed as pages by the browser on this "
-                "machine, which is given no network to use, and then treated as "
-                "a PDF."
+                "own beside the original, named the same way. Images and scanned "
+                "pages are read with OCR first, and so are the pictures a web "
+                "page leads to."
             )
         ttk.Label(
             batch_frame,
@@ -259,7 +270,9 @@ class TranslateTab:
         ).pack(anchor="w")
         if self._ocr_available:
             ttk.Label(
-                batch_frame, text="Write each PDF as", style=Style.FIELD_LABEL
+                batch_frame,
+                text="Write each PDF or web page as",
+                style=Style.FIELD_LABEL,
             ).pack(anchor="w", pady=(SPACE_SM, 0))
             ttk.Radiobutton(
                 batch_frame,
@@ -289,15 +302,27 @@ class TranslateTab:
                     "chats: every passage stays on its page, where it can be found "
                     "again. Use the reading copy for exported emails, which come "
                     "without their transport headers and report fields, or to "
-                    "read a letter through."
+                    "read a letter through. A web page written side by side is "
+                    "a copy of it with the English under each passage, a list "
+                    "of its conversations, and a page for each picture it leads "
+                    "to that has text."
                 ),
                 wraplength=620,
                 justify="left",
                 style=Style.META,
             ).pack(anchor="w")
+            ttk.Checkbutton(
+                batch_frame,
+                text=(
+                    "Write a web page as a side-by-side PDF instead, printed by "
+                    "the browser on this machine (which is given no network)"
+                ),
+                variable=self.web_as_pdf_var,
+                style=Style.CHECK,
+            ).pack(anchor="w")
             ttk.Label(
                 batch_frame,
-                text="Also write, for each PDF or image",
+                text="Also write, for each PDF, image or web page",
                 style=Style.FIELD_LABEL,
             ).pack(anchor="w", pady=(SPACE_SM, 0))
             for text, variable in (
@@ -819,6 +844,7 @@ class TranslateTab:
             "extracted_text": bool(self.extracted_text_var.get()),
             "list_conversations": bool(self.list_conversations_var.get()),
             "split_conversations": bool(self.split_conversations_var.get()),
+            "web_as_pdf": bool(self.web_as_pdf_var.get()),
         }
 
     def apply_settings(self, data: Dict[str, object]) -> None:
@@ -832,17 +858,25 @@ class TranslateTab:
         self.extracted_text_var.set(bool(data.get("extracted_text", True)))
         self.list_conversations_var.set(bool(data.get("list_conversations", True)))
         self.split_conversations_var.set(bool(data.get("split_conversations", False)))
+        self.web_as_pdf_var.set(bool(data.get("web_as_pdf", False)))
 
     def _wants_side_by_side(self) -> bool:
         return self._ocr_available and self.pdf_output_var.get() == SIDE_BY_SIDE
 
     def _writes_side_by_side(self, src: Path) -> bool:
-        """Whether ``src`` is written side by side: a PDF, or a web page that
-        a browser on this machine can print as one."""
-        if not self._wants_side_by_side():
-            return False
-        return is_pdf(src) or (
-            webpage.is_webpage(src) and webpage.find_browser() is not None
+        """Whether ``src`` is written side by side: a PDF with its English
+        beside each page, or a web page with its English in a copy of it."""
+        if webpage.is_webpage(src):
+            # A copy of the page needs nothing but the page.
+            return self.pdf_output_var.get() == SIDE_BY_SIDE
+        return self._wants_side_by_side() and is_pdf(src)
+
+    def _prints_web_pages(self) -> bool:
+        """Whether a web page is printed as a PDF: asked for, and possible."""
+        return (
+            self._wants_side_by_side()
+            and bool(self.web_as_pdf_var.get())
+            and webpage.find_browser() is not None
         )
 
     def _print_page(self, src: Path) -> webpage.Printed:
@@ -870,7 +904,108 @@ class TranslateTab:
             extracted=self._writes_extracted(),
             listing=bool(self.list_conversations_var.get()),
             splitting=bool(self.split_conversations_var.get()),
+            printing=self._prints_web_pages(),
         )
+
+    def _web_page(self, src: Path) -> Tuple[bool, str]:
+        """Write the web page ``src`` side by side: as a copy with its English
+        in it, or, where that was asked for, as a PDF the browser prints.
+
+        Returns whether anything was translated, and what was found.
+        """
+        if not (self._wants_side_by_side() and self.web_as_pdf_var.get()):
+            return self._web_report(src)
+        if webpage.find_browser() is None:
+            why = (
+                "no browser was found to print it as pages (Microsoft Edge or "
+                "Google Chrome)"
+            )
+        else:
+            try:
+                printed = self._print_page(src)
+            except CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - the page is still translated
+                why = f"it could not be printed as pages ({friendly_error(exc)})"
+            else:
+                return self._side_by_side(printed.pdf, named=src, printed=printed)
+        wrote, summary = self._web_report(src)
+        return wrote, f"{summary} It is a copy of the page and not a PDF: {why}."
+
+    def _web_report(self, src: Path) -> Tuple[bool, str]:
+        """Write a copy of the web page ``src`` with its English in it.
+
+        Returns whether anything was translated, and what was found.
+        """
+        self._set_translate_status(f"Reading {src.name}…")
+        page = webreport.read(src)
+        note = ""
+        if page.pictures and self._ocr_available:
+            webreport.read_pictures(
+                page,
+                lang=self._ocr_lang_code(),
+                small=bool(self.read_pictures_var.get()),
+                progress=self._set_translate_status,
+                cancelled=self._cancel_event.is_set,
+            )
+        elif page.pictures:
+            note = " Its pictures were not read: this copy has no OCR."
+        if len(page.lines) < 10 and "<script" in page.text.lower():
+            note += (
+                " The page has little text of its own. If it builds what it "
+                "shows with a script, have it printed as a PDF instead (the "
+                "box under Write each PDF or web page as)."
+            )
+        if self._writes_extracted():
+            # The text as it was read, even if none of it can be translated.
+            _write(_extracted_copy(src), page.text_read())
+        self._set_translate_status(f"Translating {src.name}…")
+        translated = webreport.translate(
+            page,
+            forced=self._forced_code(),
+            installed=self._installed_from_codes(),
+            names=self._language_names(),
+            on_progress=self._progress,
+            cancelled=self._cancel_event.is_set,
+        )
+        folder = _folder_of(src)
+        if self.text_listing_var.get():
+            # First: with it on disk the translation is kept whatever happens
+            # to the copies that take longer.
+            _write(_text_copy(src), webreport.render_text(translated))
+        copy = _web_copy(src)
+        written = webreport.write(
+            translated,
+            copy,
+            progress=self._set_translate_status,
+            cancelled=self._cancel_event.is_set,
+        )
+        said = f' Written to {copy.name}, in the folder "{folder.name}".'
+        if len(written) > 1:
+            said += (
+                f" {len(written) - 1} picture(s) with foreign-language text "
+                f"each have a page in the folder {webreport.PICTURES_FOLDER}."
+            )
+        if page.conversations and self.list_conversations_var.get():
+            sheet = webreport.write_list(
+                translated, _conversations_list(src), copy.name
+            )
+            said += (
+                f" It starts with a list of its {len(page.conversations)} "
+                f"conversations, which is also in {sheet.name}."
+            )
+        if self.word_copy_var.get():
+            self._set_translate_status(f"Writing {_word_copy(src).name}…")
+            try:
+                web_report_docx(
+                    translated,
+                    _word_copy(src),
+                    progress=self._set_translate_status,
+                    cancelled=self._cancel_event.is_set,
+                )
+            except RuntimeError as exc:  # python-docx missing
+                said += f" No Word copy ({exc})."
+        return bool(translated.marked), translated.summary() + note + said
 
     def _translate_paste_in_thread(self) -> None:
         if not self._selected_from_code():
@@ -961,37 +1096,16 @@ class TranslateTab:
                     continue
                 is_page = webpage.is_webpage(src)
                 if self._writes_side_by_side(src):
-                    printed: Optional[webpage.Printed] = None
-                    try:
-                        if is_page:
-                            printed = self._print_page(src)
-                    except CancelledError:
-                        raise
-                    except Exception as exc:  # noqa: BLE001 - its text is still read
-                        found.append(
-                            f"{src.name}: could not be printed as pages "
-                            f"({friendly_error(exc)}), so it was written as a "
-                            "reading copy."
-                        )
-                    else:
-                        wrote, summary = self._side_by_side(
-                            src if printed is None else printed.pdf,
-                            named=src,
-                            printed=printed,
-                        )
-                        if self._writes_extracted():
-                            extracted_count += 1
-                        if wrote:
-                            translated_count += 1
-                        found.append(f"{src.name}: {summary}")
-                        self._set_translate_progress((index + 1) / total)
-                        continue
-                elif is_page and self._wants_side_by_side():
-                    found.append(
-                        f"{src.name}: no browser was found to print it as pages "
-                        "(Microsoft Edge or Google Chrome), so it was written as "
-                        "a reading copy."
+                    wrote, summary = (
+                        self._web_page(src) if is_page else self._side_by_side(src)
                     )
+                    if self._writes_extracted():
+                        extracted_count += 1
+                    if wrote:
+                        translated_count += 1
+                    found.append(f"{src.name}: {summary}")
+                    self._set_translate_progress((index + 1) / total)
+                    continue
                 # Get the foreign text: read text files and web pages directly,
                 # OCR images/PDFs.
                 is_ocr = is_ocr_file(src)
@@ -1232,13 +1346,16 @@ def _outputs(
     extracted: bool = True,
     listing: bool = False,
     splitting: bool = False,
+    printing: bool = False,
 ) -> List[Path]:
     """The files translating ``src`` writes.
 
-    For a PDF or an image they depend on what was asked for: a Word copy
-    (``word``), a text listing beside a side-by-side PDF (``text``), the
-    text as it was read (``extracted``), and what is made of a chat export's
-    conversations (``listing``, ``splitting``).
+    For a PDF, an image or a web page they depend on what was asked for: a
+    Word copy (``word``), a text listing beside a side-by-side translation
+    (``text``), the text as it was read (``extracted``), and what is made of
+    a chat export's conversations (``listing``, ``splitting``). A web page
+    is written as a copy of itself, or as a PDF where it is printed
+    (``printing``).
     """
     if not (is_ocr_file(src) or webpage.is_webpage(src)):
         return [src.with_name(f"{src.stem}.en{src.suffix}")]
@@ -1250,6 +1367,13 @@ def _outputs(
     if not side_by_side:
         # The reading copy itself is text.
         return out + [_text_copy(src)]
+    if webpage.is_webpage(src) and not printing:
+        out += [_web_copy(src), _folder_of(src) / webreport.PICTURES_FOLDER]
+        if text:
+            out.append(_text_copy(src))
+        if listing:
+            out.append(_conversations_list(src))
+        return out
     if webpage.is_webpage(src):
         out.append(_printed_copy(src))
     out.append(_side_by_side_copy(src))
@@ -1286,6 +1410,11 @@ def _extracted_copy(src: Path) -> Path:
 def _text_copy(src: Path) -> Path:
     """Where the translation of a PDF or image is written as text."""
     return _folder_of(src) / f"{src.stem}.en.txt"
+
+
+def _web_copy(src: Path) -> Path:
+    """Where the copy of a web page with its English in it is written."""
+    return _folder_of(src) / f"{src.stem}.en.html"
 
 
 def _printed_copy(src: Path) -> Path:

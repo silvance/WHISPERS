@@ -965,10 +965,10 @@ original paragraph under its translation, for checking.
 1. Under **Files**, press **Add files…**, or drop the files on the card. A
    report saved as a web page (`.html`) is added the same way: see
    [A report saved as a web page](#a-report-saved-as-a-web-page).
-2. Under **Write each PDF as**, choose **Side by side** (the default) or
-   **Reading copy** (both are described below).
-3. Under **Also write, for each PDF or image**, clear the copies you do not
-   use. See [Where the files go](#where-the-files-go).
+2. Under **Write each PDF or web page as**, choose **Side by side** (the
+   default) or **Reading copy** (both are described below).
+3. Under **Also write, for each PDF, image or web page**, clear the copies
+   you do not use. See [Where the files go](#where-the-files-go).
 4. For a report that holds many chats one after another, see
    [A chat export with many conversations](#a-chat-export-with-many-conversations)
    for the two boxes that list them and write each on its own.
@@ -991,9 +991,10 @@ its own beside the original, named after it: `report.pdf` gets the folder
 them and nothing else, and each folder can be handed on as it is. A text file
 has one translation, `<name>.en.txt`, which stays beside it.
 
-The translation itself is always written: the side-by-side PDF, or the
-reading copy as text. Three more copies are written unless you clear their
-boxes under **Also write, for each PDF or image**:
+The translation itself is always written: the side-by-side PDF, the copy of
+a web page with its English in it, or the reading copy as text. Three more
+copies are written unless you clear their boxes under **Also write, for each
+PDF, image or web page**:
 
 | Box | File | What it is for |
 | --- | --- | --- |
@@ -1117,54 +1118,118 @@ Worth knowing:
 
 ### A report saved as a web page
 
-Cellebrite can save the same report as a PDF or as a web page (HTML). Use the
-web page when the PDF is the poorer copy. One PDF export drew every chat
-bubble with its sender and its time and left out what was said, while the
-HTML export of the same report had the messages.
+Cellebrite can save the same report as a PDF or as a web page (HTML). The
+web page is the copy to use when the PDF is the poorer one: one PDF export
+drew every chat bubble with its sender and its time and left out what was
+said, while the HTML export of the same report had the messages. It is also
+the only copy from which a picture a message carried can be opened.
 
-Add the `.html` file under **Files** as you would a PDF. With **Side by
-side** chosen, WHISPERS:
+The HTML export is a folder: `Report.html`, and beside it the folders its
+pictures and attachments are in (`attachments`, `icons`, `party_photos`,
+`resources`). **Leave the page in its folder**, and add `Report.html` under
+**Files** as you would a PDF. WHISPERS follows the page's own links to the
+files beside it; there is nothing else to add.
 
-1. has the browser already on this machine (Microsoft Edge, or Google Chrome
-   if there is no Edge) print the page to a PDF, without opening a window;
-2. keeps that PDF in the file's folder as `<name>.printed.pdf`;
-3. reads and translates the printed PDF as it would any report, and writes
-   the same files, named after the web page.
+With **Side by side** chosen, a folder `Report translation` is written
+beside the page, inside the export folder. Nothing Cellebrite wrote is
+changed. It holds:
 
-The first page of `<name>.en.pdf` records both files: the web page's name and
-SHA-256, then which browser and version printed it, and the name and SHA-256
-of the printed PDF. The page numbers in the translation are those of the
-printed PDF. The browser decides where one page ends and the next begins, so
-they are not the page numbers of any PDF Cellebrite made.
+- `Report.en.html`: **the report as it was, with the English in it.** Open
+  it in a browser. Every box, bubble and link is the report's own. Under
+  each passage in another language is a green box with its number and its
+  English. A red box is a language this copy has no pack for.
+- A list of the conversations at the top of that page, when the report has
+  more than one. Each row leads to its conversation. Above each
+  conversation is a line that leads to the one before, the one after, and
+  back to the list, and a button in the corner of the window goes back to
+  the list from anywhere.
+- `pictures`: a page for each picture that has foreign-language text. See
+  [The pictures of a web page](#the-pictures-of-a-web-page).
+- `Report.en.txt`, `Report.en.docx`, `Report.ocr.txt` and
+  `Report.en.conversations.xlsx`: the same extra copies a PDF gets, each
+  with its tick box. The passages have the same numbers in all of them.
 
-Nothing leaves the machine. The browser is started with its own network use
-turned off and with every address pointed at nothing, so neither it nor the
-page can fetch or send anything. It gets a profile of its own for the job,
-not the one a person uses, and that profile is deleted when the page has
-printed.
+The top of `Report.en.html` records what the file was (its name and
+SHA-256), what was found, and which versions of WHISPERS, Argos, the
+language packs and Tesseract made the translation.
 
-If the page cannot be printed, its text is still read. That happens when no
-browser is found, or when the browser will not print (a policy on the machine
-can stop it). The page is then written as a **reading copy**, as text, and
-**Result** says why. A reading copy of a web page has no page numbers.
+Keep the folder where it is. The copy shows the report's pictures and
+styles from the export folder around it, so moved out of that folder it
+loses them. The export folder as a whole, translation inside, can be copied
+or handed on.
 
-Worth knowing:
+A line that only says who a message is from is left as it is written, as in
+a PDF.
 
-- This was built and tested with a made-up page laid out like a chat report.
-  It has not yet been run on a real Cellebrite HTML export. If one comes out
-  wrong, the printed PDF shows what the browser made of it.
-- Only the file you add is printed. A report saved as several web pages
-  needs each one added.
-- Pictures and styles in a folder beside the page are used, as they are on
-  disk. Anything the page asks for from the internet is not fetched.
-- The list of conversations is made only if the printed pages have the box
-  with a **Participants:** line that a PDF report has. A web page set out
-  another way is written as one file.
-- A long page takes a while to print. The browser is stopped if it has not
-  finished after 30 minutes, and the page is then written as a reading copy.
+#### The pictures of a web page
+
+A message's picture is shown in the report as a thumbnail, too small to
+read, with a link to the file in `attachments`. WHISPERS reads the file
+itself at its full size, with OCR, and translates what it says with the
+rest of the report.
+
+- Under the thumbnail, the report copy shows the English of what the picture
+  says, and a link: **Open the picture with its translation**.
+- That link opens a page with the picture at its full size, each passage
+  that was read marked on it with its number, and beside it a table of the
+  passages as read and in English. Under the table is everything OCR read
+  from the picture, English included.
+- A picture is known by what the file holds, not by its name: Cellebrite
+  names the pictures of some apps `21.pic`.
+- Thumbnails, icons and contact photos are not read. Tick **Read the text in
+  every picture, small ones too (slower)** to read every picture the page
+  shows.
+- A report with thousands of pictures takes a long time: each one takes a
+  few seconds. The status line counts them, and **Cancel** stops.
+- Only files inside the export folder are opened, whatever the page links
+  to.
+
+OCR misreads, more so on photographs than on screenshots. The page for a
+picture shows it beside what was read so that the two can be compared.
+
+#### As a PDF instead
+
+Tick **Write a web page as a side-by-side PDF instead** to get the same kind
+of PDF a PDF report gets. The browser already on the machine (Microsoft
+Edge, or Google Chrome if there is no Edge) prints the page to a PDF without
+opening a window, and that PDF is translated like any other:
+
+- The printed PDF is kept as `Report.printed.pdf`. The first page of
+  `Report.en.pdf` records the web page's SHA-256, the browser and version
+  that printed it, and the printed PDF's SHA-256.
+- Nothing leaves the machine. The browser is started with its own network
+  use off and every address pointed at nothing, and with a profile of its
+  own that is deleted afterwards.
+- The page numbers are those of the printed PDF, where the browser decides
+  the page breaks.
+- The pictures the page links to are not read this way; only what the page
+  itself shows is in the PDF.
+- If no browser is found, or it will not print (a policy on the machine can
+  stop it), the page is written as a copy with its English in it after all,
+  and **Result** says why.
+
+#### Worth knowing
+
+- This was built from the layout of a Cellebrite HTML report and tested on
+  made-up pages laid out the same way. It has not yet been run on a real
+  export. The page is read as text and tags without being taken apart, so
+  a report written differently should still come out whole; what can differ
+  is whether its conversations are found.
+- The conversations are found by the **Participants:** line of the box each
+  starts with. A page with fewer than two is written without a list.
+- One page for the whole report, as Cellebrite writes it. A very large
+  report makes a large page, which a browser opens slowly.
+- A page that builds what it shows with a script has little text to find.
+  **Result** says so; print that one as a PDF instead.
+- Anything the page asks for from the internet is not fetched by WHISPERS.
+  Opened in a browser on a machine with a network, the copy asks for what
+  the original asks for, no more.
+- An HTML file can be edited, like a Word one. The copy is for reading and
+  finding; the report it was made from, and its SHA-256, are the record.
 - Before giving up on a PDF with empty bubbles, try **Extract from
-  image/PDF…** on it. The text can be in the file even when the bubbles show
-  none, and WHISPERS reads the text in the file, not the picture of it.
+  image/PDF…** on it. If the text is in the file it will be read, whatever
+  the bubbles show. If only the English comes out, the messages are not in
+  that PDF, and the web page is the way.
 
 ### Reading copy: emails and letters
 
@@ -1350,7 +1415,9 @@ rules out half the possibilities in one look.
 | A chat export was not split into conversations | Its conversations are found by the **Participants:** line of the box each starts with. A report laid out another way is written as one file; say what its box looks like to whoever maintains WHISPERS. |
 | The PDF has a list of conversations but no bookmarks | **System status** shows whether **PDF bookmarks (pypdf)** is in this copy. If it is, Result says why they could not be added. |
 | A PDF report shows chat bubbles with no message in them | Try **Extract from image/PDF…** on it: the text may be in the file all the same. If it is not, save the report from Cellebrite as HTML and add that file instead. See [A report saved as a web page](#a-report-saved-as-a-web-page). |
-| A web page was written as a reading copy, not side by side | **Result** says why: no browser was found (Microsoft Edge or Google Chrome), or the browser did not print it. A machine's policy can stop a browser printing without a window; whoever looks after the machine can say. |
+| The copy of a web page has no pictures or looks unstyled | It was moved out of the export folder. Put the `<name> translation` folder back beside the page it was made from. |
+| A picture in a web page was not translated | It may be one the page only shows small (a thumbnail with no link to the file): tick **Read the text in every picture, small ones too**. The top of the copy says how many pictures were read and how many could not be. |
+| A web page asked for as a PDF came out as a copy of the page | **Result** says why: no browser was found (Microsoft Edge or Google Chrome), or the browser did not print it. A machine's policy can stop a browser printing without a window; whoever looks after the machine can say. |
 | The side-by-side page is sideways | The page is stored that way in the PDF. The passages are still marked where they are; turn the view in your PDF reader. |
 | Every message of a scanned chat starts with the sender's name, oddly translated | On a scanned page the sender's line and the message can be read as one paragraph, and are then translated together. A report exported with its text (not as pictures of pages) keeps them apart. |
 | Passages marked "no language pack" | This copy cannot translate that language. The passages are marked for a linguist; a build with that pack can translate them. |

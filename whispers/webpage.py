@@ -295,7 +295,7 @@ class _Reader(HTMLParser):
         self._end_line()
 
 
-def _decoded(data: bytes) -> str:
+def decoded(data: bytes) -> str:
     """A page's bytes as text, by the character set it names for itself."""
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", errors="replace")
@@ -317,6 +317,6 @@ def page_text(path: PathLike) -> str:
     read this way; it has to be printed (:func:`print_to_pdf`).
     """
     reader = _Reader()
-    reader.feed(_decoded(Path(path).read_bytes()))
+    reader.feed(decoded(Path(path).read_bytes()))
     reader.close()
     return "\n".join(reader.lines)
