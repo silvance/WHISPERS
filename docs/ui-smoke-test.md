@@ -532,6 +532,46 @@ recording containing that person speaking for more than three seconds.
       folder `conversations` inside the file's folder holds a PDF and a text
       listing for each conversation with foreign-language text. A PDF that is
       not a chat export is written as before.
+- [ ] A report saved as a web page: from a Cellebrite HTML export folder,
+      batch `Report.html`, side by side. No browser window opens. The folder
+      `Report translation`, inside the export folder, holds
+      `Report.en.html`. Opened in Edge it looks like the report (styles,
+      bubbles, thumbnails), with a green box of English under each
+      foreign-language message and none under sender lines or English
+      messages. The top records the file's SHA-256 and what was found.
+      Nothing in the export folder outside `Report translation` has
+      changed.
+- [ ] Conversations of a web page: the copy starts with a list of the
+      conversations; a click on a row goes to it. The line above each
+      conversation leads to the previous one, the next one and the list,
+      and the button in the corner of the window returns to the list.
+      `Report.en.conversations.xlsx` has a row for each.
+- [ ] Source Info of a web page: in `Report.en.html` no message has a
+      **Source Info:** block under it, and no gap is left where each was;
+      the messages, their times, their attachments and each conversation's
+      box (with its **Source file:** lines) are all there. The top of the
+      copy and Result give the number left out, which is the number of
+      messages. `Report.html` still has every block. With **Leave the
+      Source Info block under each message out of the copy of a web page**
+      cleared, the copy has every block again.
+- [ ] Pictures of a web page: a message with a picture attachment that has
+      foreign-language text shows its English under the thumbnail. **Open
+      the picture with its translation** shows the picture at full size
+      (also for a file named `.pic`), each passage marked with its number,
+      and the table beside it; **Back to the report** returns to the
+      message. Thumbnails and contact photos are not read unless **Read the
+      text in every picture, small ones too** is ticked.
+- [ ] A web page as a PDF: tick **Write a web page as a side-by-side PDF
+      instead** and batch the same page. No browser window opens. The
+      folder holds `Report.printed.pdf` and `Report.en.pdf`, whose first
+      page gives the `.html` file's SHA-256 and a line "Printed as pages by
+      Microsoft Edge <version>" with the printed PDF's SHA-256. With the
+      network cable out the result is the same. Afterwards `%TEMP%` holds
+      no folder starting `whispers-browser-`.
+- [ ] A web page as a PDF without a browser: set `WHISPERS_BROWSER` to a
+      file that does not exist, start WHISPERS and batch the same page with
+      the box ticked. `Report.en.html` is written, and Result says no
+      browser was found.
 - [ ] Where the files go: batch two PDFs from one folder. Each gets a folder
       of its own beside it, `<name> translation`, holding everything written
       for it; nothing else is added beside the originals. With **A Word

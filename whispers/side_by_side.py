@@ -69,6 +69,19 @@ class Marked:
 
 
 @dataclass
+class PrintedFrom:
+    """The file a PDF was printed from: a web page out of a report.
+
+    The PDF is then a means, not the thing translated. What is recorded is
+    the file that was handed over, its SHA-256, and what printed it.
+    """
+
+    name: str
+    sha256: str
+    by: str
+
+
+@dataclass
 class Triage:
     """A PDF after its foreign passages were found and translated."""
 
@@ -92,6 +105,8 @@ class Triage:
     # pages of the file it runs over.
     part: Optional[str] = None
     span: Optional[Tuple[int, int]] = None
+    # Set where the PDF is a print of another file (see whispers.webpage).
+    printed_from: Optional[PrintedFrom] = None
 
     def name(self, code: Optional[str]) -> str:
         return self.names.get(code or "", code or "")
@@ -324,6 +339,16 @@ def translate_pdf(
 def header_lines(triage: Triage) -> List[str]:
     """What the file was, what was found, and what made the translation."""
     lines = [f"File: {triage.source.name}", f"SHA-256: {triage.sha256}"]
+    if triage.printed_from is not None:
+        # The file that was handed over first; the print of it is what the
+        # pages that follow are, and is named so that it can be found.
+        origin = triage.printed_from
+        lines = [
+            f"File: {origin.name}",
+            f"SHA-256: {origin.sha256}",
+            f"Printed as pages by {origin.by}: {triage.source.name}, SHA-256 "
+            f"{triage.sha256}",
+        ]
     if triage.part is not None and triage.span is not None:
         first, last = triage.span
         lines.append(f"Part of the file: {triage.part}")
@@ -679,8 +704,11 @@ def write_pdf(
 
 
 def _footer_text(triage: Triage) -> str:
+    name, digest = triage.source.name, triage.sha256
+    if triage.printed_from is not None:
+        name, digest = triage.printed_from.name, triage.printed_from.sha256
     return (
-        f"{triage.source.name}  ·  SHA-256 {triage.sha256[:16]}…  ·  Unreviewed "
+        f"{name}  ·  SHA-256 {digest[:16]}…  ·  Unreviewed "
         "machine translation for triage, not a certified translation"
     )
 

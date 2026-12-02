@@ -9,7 +9,16 @@ bold so turns are easy to scan.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Optional, Union
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    Iterable,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 from .documents import RIGHT_TO_LEFT, clean, dominant_script
 from .speaker_names import LEAD_LEGEND, any_leads
@@ -26,6 +35,7 @@ from .transcription import (
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .side_by_side import Triage
     from .translation import Piece, TranslatedDocument
+    from .webreport import Translated
 
 PathLike = Union[str, Path]
 
@@ -220,6 +230,73 @@ def translation_to_docx(
     return out
 
 
+def _passages_docx(
+    header: Sequence[str],
+    where: str,
+    rows: Iterable[Tuple[str, int, str, str, Optional[str]]],
+    total: int,
+    path: PathLike,
+    progress: Optional[ProgressCallback],
+    cancelled: Optional[CancelCallback],
+) -> Path:
+    """Write foreign passages beside their translations, as a table.
+
+    Each of ``rows`` is where the passage is (the column headed ``where``),
+    its number, its language, the original and the English, or None for the
+    English of a passage that was not translated.
+    """
+    from docx.shared import Pt
+
+    from .side_by_side import LIMITS, NOTICE
+
+    document = _document()
+    document.add_heading("Machine translation for language triage", level=1)
+    document.add_paragraph().add_run(NOTICE).bold = True
+    document.add_paragraph().add_run(LIMITS).italic = True
+    for line in header:
+        document.add_paragraph(clean(line))
+    small = Pt(9)
+
+    def put(cell: Any, text: str, bold: bool = False) -> Any:
+        """Set a cell's text in the table's type size; returns its paragraph."""
+        paragraph = cell.paragraphs[0]
+        run = paragraph.add_run(text)
+        run.font.size = small
+        if bold:
+            run.bold = True
+        return paragraph
+
+    if not total:
+        document.add_paragraph("No foreign-language text was found.")
+    else:
+        table = document.add_table(rows=1, cols=5)
+        table.style = "Table Grid"
+        for cell, text in zip(
+            table.rows[0].cells,
+            (where, "#", "Language", "Original", "English (machine translation)"),
+        ):
+            put(cell, text, bold=True)
+        for done, (place, number, language, original, english) in enumerate(rows, 1):
+            if cancelled is not None and cancelled():
+                raise CancelledError("Cancelled.")
+            row = table.add_row().cells
+            put(row[0], clean(place))
+            put(row[1], str(number))
+            put(row[2], language)
+            _direction(put(row[3], clean(original)), original)
+            put(
+                row[4],
+                "Not translated: no language pack in this copy."
+                if english is None
+                else clean(english),
+            )
+            if progress is not None and (done % 1000 == 0 or done == total):
+                progress(f"Writing the Word table: passage {done} of {total}…")
+    out = Path(path)
+    document.save(str(out))
+    return out
+
+
 def side_by_side_docx(
     triage: "Triage",
     path: PathLike,
@@ -235,61 +312,48 @@ def side_by_side_docx(
     edit it. A long report makes a long table (tens of thousands of rows take
     minutes), so ``progress`` is told how far it has got.
     """
-    from docx.shared import Pt
+    from .side_by_side import header_lines
 
-    from .side_by_side import LIMITS, NOTICE, header_lines
-
-    document = _document()
-    document.add_heading("Machine translation for language triage", level=1)
-    document.add_paragraph().add_run(NOTICE).bold = True
-    document.add_paragraph().add_run(LIMITS).italic = True
-    for line in header_lines(triage):
-        document.add_paragraph(clean(line))
     marks = triage.all_marked()
-    small = Pt(9)
+    rows = (
+        (
+            str(m.passage.page + 1),
+            m.number,
+            triage.name(m.piece.missing or m.piece.language)
+            + (" (no language pack)" if m.piece.missing else ""),
+            m.passage.text,
+            None if m.piece.missing else m.piece.text,
+        )
+        for m in marks
+    )
+    return _passages_docx(
+        header_lines(triage), "Page", rows, len(marks), path, progress, cancelled
+    )
 
-    def put(cell: Any, text: str, bold: bool = False) -> Any:
-        """Set a cell's text in the table's type size; returns its paragraph."""
-        paragraph = cell.paragraphs[0]
-        run = paragraph.add_run(text)
-        run.font.size = small
-        if bold:
-            run.bold = True
-        return paragraph
 
-    if not marks:
-        document.add_paragraph("No foreign-language text was found.")
-    else:
-        table = document.add_table(rows=1, cols=5)
-        table.style = "Table Grid"
-        for cell, text in zip(
-            table.rows[0].cells,
-            ("Page", "#", "Language", "Original", "English (machine translation)"),
-        ):
-            put(cell, text, bold=True)
-        for done, m in enumerate(marks, 1):
-            if cancelled is not None and cancelled():
-                raise CancelledError("Cancelled.")
-            row = table.add_row().cells
-            put(row[0], str(m.passage.page + 1))
-            put(row[1], str(m.number))
-            code = m.piece.missing or m.piece.language
-            put(
-                row[2],
-                triage.name(code) + (" (no language pack)" if m.piece.missing else ""),
-            )
-            _direction(put(row[3], clean(m.passage.text)), m.passage.text)
-            put(
-                row[4],
-                "Not translated: no language pack in this copy."
-                if m.piece.missing
-                else clean(m.piece.text),
-            )
-            if progress is not None and (done % 1000 == 0 or done == len(marks)):
-                progress(f"Writing the Word table: passage {done} of {len(marks)}…")
-    out = Path(path)
-    document.save(str(out))
-    return out
+def web_report_docx(
+    translated: "Translated",
+    path: PathLike,
+    *,
+    progress: Optional[ProgressCallback] = None,
+    cancelled: Optional[CancelCallback] = None,
+) -> Path:
+    """Write the foreign passages of a web page beside their translations.
+
+    As :func:`side_by_side_docx`, with where each passage is in the page
+    (its conversation, and its picture) in place of a page number.
+    """
+    from .webreport import header_lines, table_rows
+
+    return _passages_docx(
+        header_lines(translated),
+        "Where",
+        table_rows(translated),
+        len(translated.marked),
+        path,
+        progress,
+        cancelled,
+    )
 
 
 def transcript_to_docx(
