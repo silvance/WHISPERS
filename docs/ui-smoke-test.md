@@ -552,9 +552,9 @@ recording containing that person speaking for more than three seconds.
       messages, their times, their attachments and the rest of each box are
       all there. The top of the copy and Result give the numbers left out:
       the number of messages, and the number of conversations.
-      `Report.html` still has all of it. With **Leave out of the copy of a
-      web page the files of the extraction…** cleared, the copy has all of
-      it again.
+      `Report.html` still has all of it. With **Leave the source file lines out
+      of the copy of a web page** (Advanced options) cleared, the copy has
+      all of it again.
 - [ ] A picture with nothing to translate: under the thumbnail of a picture
       a message carried that has no foreign-language text is a grey line
       saying why (no text was read, or the text is not in another
@@ -579,6 +579,22 @@ recording containing that person speaking for more than three seconds.
       file that does not exist, start WHISPERS and batch the same page with
       the box ticked. `Report.en.html` is written, and Result says no
       browser was found.
+- [ ] A folder of chat text files: press **Add folder…** and choose a
+      folder of `chat-N.txt` files (or drop the folder on the card). It is
+      listed as one entry, "(folder)". After **Translate files**, the folder
+      `<folder> translation` beside it holds `<folder>.html` (every file
+      under a box with its name and SHA-256, `chat-2` before `chat-10`) and
+      `<folder>.en.html` (the same with the English under each
+      foreign-language line, and a list of the files at the top). The text
+      files themselves are unchanged. A folder with no `.txt` file is
+      reported under Skipped.
+- [ ] The Translate page as it arrives: below the Files card there is one
+      line, **Advanced options**, and no tick boxes above it. Opened, it
+      shows **What is written**, **Reports and chats** and **Pictures**. On
+      a copy with no saved settings, only **A text listing of the
+      passages**, **List the conversations** and **Leave the source file
+      lines out** are ticked. A box ticked there is still ticked after
+      WHISPERS is closed and started again.
 - [ ] Where the files go: batch two PDFs from one folder. Each gets a folder
       of its own beside it, `<name> translation`, holding everything written
       for it; nothing else is added beside the originals. With **A Word
@@ -666,8 +682,17 @@ the primary one if the office has such a setup.
       page parked on blank space below its own content.
 - [ ] The wheel scrolls over controls that appeared after the page was built
       (a result card, an expanded section), and one notch still moves one notch.
-- [ ] The wheel over the transcript and Status panes scrolls those panes, not
-      the page behind them.
+- [ ] The wheel over the transcript and Status panes scrolls those panes
+      while they have more to show. At the end of a pane, or over one with
+      nothing more to show (the empty paste box and Result box on Translate),
+      the wheel moves the page.
+- [ ] With the window at its smallest, every page can be moved from top to
+      bottom with the wheel alone, wherever the pointer is.
+- [ ] One notch of the wheel moves a page the same distance every time. On a
+      trackpad, a slow two-finger drag moves the page slowly and a fast one
+      quickly; the page does not jump.
+- [ ] The wheel over a drop-down list (**From** on Translate, **Model** on
+      Transcribe) moves the page and does not change what is chosen.
 
 ## Layout and accessibility
 

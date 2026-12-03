@@ -608,6 +608,13 @@ beside the page):
   UTF-8 with a byte-order mark, which outranks whatever character set the
   page names for itself.
 
+**A folder of chat text files becomes one page.** Where the text files of an
+extraction's conversations (`chat-1.txt`, `chat-2.txt`, ...) are all there
+is, the folder is added as one entry. Its text files are put together as one
+web page, each under a box that names the file and gives its SHA-256, its
+lines as they are in it; that page is then translated like any report saved
+as a web page, with a list of the conversations at the top.
+
 On request the page is written as a side-by-side PDF instead: the browser
 already on the machine (Microsoft Edge, then Google Chrome) prints it without
 a window, with background networking off, a proxy where nothing listens and
