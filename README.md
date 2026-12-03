@@ -593,12 +593,17 @@ beside the page):
   the rest and shown under the thumbnail, with a link to a page that shows
   the picture with its passages marked and the English beside it. Only
   files inside the report's folder are opened.
-- The Source Info block under each message (the files of the extraction the
-  message was read from, and where in each) is left out of the copy unless
-  its box is cleared. A block is cut only where it is plainly one: the words
-  "Source Info:" followed by paths of the extraction. The pieces of the page
-  that hold nothing else go whole; where a block shares its piece with a
-  message, only its words and line breaks go. The report keeps every block.
+- The Source Info block under each message, and the Source file lines in a
+  conversation's box (the files of the extraction each was read from, and
+  where in each), are left out of the copy unless their box is cleared. A
+  block is cut only where it is plainly one: those words followed by paths
+  of the extraction. The pieces of the page that hold nothing else go whole;
+  where a block shares its piece with something that stays, only its words
+  and line breaks go. The report keeps every block.
+- A picture a message carried is read twice, prepared in two ways, because a
+  picture of a screen loses pale print and the print on coloured buttons to
+  a single reading. One that gave nothing to translate says so under its
+  thumbnail: no text read, text not in another language, or not readable.
 - The copy needs no browser to make and no script to read. It is written in
   UTF-8 with a byte-order mark, which outranks whatever character set the
   page names for itself.

@@ -325,9 +325,9 @@ class TranslateTab:
             ttk.Checkbutton(
                 batch_frame,
                 text=(
-                    "Leave the Source Info block under each message out of the "
-                    "copy of a web page (the files of the extraction the "
-                    "message was read from)"
+                    "Leave out of the copy of a web page the files of the "
+                    "extraction each message and conversation was read from "
+                    "(Source Info, Source file)"
                 ),
                 variable=self.web_without_sources_var,
                 style=Style.CHECK,
@@ -997,15 +997,12 @@ class TranslateTab:
             cancelled=self._cancel_event.is_set,
         )
         said = f' Written to {copy.name}, in the folder "{folder.name}".'
-        if page.sources_left_out:
-            said += (
-                f" The Source Info block of {page.sources_left_out} message(s) "
-                "is left out of it."
-            )
+        if page.left_out_note():
+            said += f" Left out of it: {page.left_out_note()}."
         if len(written) > 1:
             said += (
-                f" {len(written) - 1} picture(s) with foreign-language text "
-                f"each have a page in the folder {webreport.PICTURES_FOLDER}."
+                f" {len(written) - 1} picture(s) that text was read from each "
+                f"have a page in the folder {webreport.PICTURES_FOLDER}."
             )
         if page.conversations and self.list_conversations_var.get():
             sheet = webreport.write_list(

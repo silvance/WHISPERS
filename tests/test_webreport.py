@@ -410,7 +410,9 @@ def test_pictures_are_read_at_their_own_size_and_one_bad_file_stops_nothing(
     )
     read = []
 
-    def paragraphs(image, lang, found, *, min_confidence):
+    def paragraphs(image, lang, found, *, min_confidence, thorough):
+        # Twice, prepared two ways: a picture of a screen needs it.
+        assert thorough
         read.append((image.size, lang, min_confidence))
         return "chi_sim+eng", [("会议改到星期五", (10, 10, 60, 30))]
 
@@ -603,13 +605,13 @@ def test_the_source_info_under_each_message_is_left_out_on_request(tmp_path, lay
     done = translated(page)
     assert [m.piece.original for m in done.marked] == [CHINESE]
     assert (
-        "Source Info blocks left out: 3 (the files each message was read from; "
-        "the report itself has them)"
+        "Left out: the Source Info block of 3 message(s) (the files of the "
+        "extraction each was read from; the report itself has them)"
     ) in webreport.header_lines(done)
     out = tmp_path / "export" / "Report translation" / "Report.en.html"
     webreport.write(done, out)
     copy = out.read_text(encoding="utf-8-sig")
-    assert "The Source Info block under each message" in copy
+    assert "Left out of this copy are the files of the extraction" in copy
     shown = copy[copy.index("<h2>Chats") :]
     # None of a block is in the copy, and no empty line stands where it was.
     assert "Source Info" not in shown and "chats.db" not in shown
@@ -643,14 +645,84 @@ def test_what_is_not_surely_a_source_info_block_is_left_in(tmp_path):
     copy = out.read_text(encoding="utf-8-sig")
     assert copy.count("<div><b>Source Info:</b><br>see the appendix</div>") == 2
     assert "other.zip/data/x.db<br><h2>Contacts (2)</h2>" in copy
-    # In a box, the files of a conversation are part of what it says.
-    boxed = webreport.read(report(tmp_path / "export"), without_sources=True)
-    assert boxed.sources_left_out == 3
-    assert boxed.conversations[0].value("Source file") == (
+    # "Source file:" is a box's; under a message it is not what is looked for.
+    stray = sourced(tmp_path / "b", f"<div><b>Source file:</b> {PLACE}</div>")
+    assert webreport.read(stray, without_sources=True).cuts == []
+
+
+@pytest.mark.parametrize("table", [True, False])
+def test_the_files_named_in_a_conversations_box_are_left_out_with_them(tmp_path, table):
+    source = report(tmp_path / "export", table=table)
+    whole = webreport.read(source)
+    assert whole.conversations[0].value("Source file") == (
         "made-up.zip/data/chats.db : 0x1A2B3\nmade-up.zip/a.db"
     )
-    assert "made-up.zip/a.db" in boxed.text_read()
-    assert "Source Info" not in boxed.text_read()
+    page = webreport.read(source, without_sources=True)
+    assert (page.sources_left_out, page.source_files_left_out) == (3, 2)
+    # The box is still the box: found, with every other thing it says.
+    assert [c.number for c in page.conversations] == [1, 2]
+    first = page.conversations[0]
+    assert first.value("Source file") == "" and first.value("Source") == "ChatApp"
+    assert first.members == whole.conversations[0].members
+    assert "made-up.zip" not in page.text_read()
+    done = translated(page)
+    assert (
+        "Left out: the Source Info block of 3 message(s) and the Source file "
+        "lines of 2 conversation(s) (the files of the extraction each was read "
+        "from; the report itself has them)"
+    ) in webreport.header_lines(done)
+    header, _ = webreport.list_rows(done, "Report.en.html")
+    assert "Source file" not in header and "Source" in header
+    out = tmp_path / "export" / "Report translation" / "Report.en.html"
+    webreport.write(done, out)
+    copy = out.read_text(encoding="utf-8-sig")
+    shown = copy[copy.index("<h1>Extraction Report") :]
+    assert "made-up.zip" not in shown and "Source file" not in shown
+    assert "Source Info" not in shown
+    # What stood before and after the files in the box is as it was.
+    assert "<div><b>Source:</b> ChatApp</div><div><b>Participants:</b></div>" in shown
+    assert shown.count("<b>Identifier:</b>") == 2
+    assert source.read_text(encoding="utf-8").count("Source file:") == 2
+
+
+def test_a_picture_with_nothing_to_translate_says_so_under_it(tmp_path):
+    folder = tmp_path / "export"
+    folder.mkdir()
+    for name in ("21.pic", "22.pic", "23.pic", "24.pic", "shown.png"):
+        (folder / name).write_bytes(PNG)
+    source = folder / "Report.html"
+    source.write_text(
+        "<body><a href='21.pic'>21.pic</a><a href='22.pic'>22.pic</a>"
+        "<a href='23.pic'>23.pic</a><a href='24.pic'>24.pic</a>"
+        "<img src='shown.png'></body>",
+        encoding="utf-8",
+    )
+    page = webreport.read(source)
+    blank, english, broken, unread, shown = page.pictures
+    blank.read = english.read = shown.read = True
+    english.paragraphs = [("Meeting room B", (10, 10, 90, 30))]
+    english.size = (200, 100)
+    broken.problem = "OSError: cannot identify image file"
+    out = folder / "Report translation" / "Report.en.html"
+    written = webreport.write(translated(page), out)
+    copy = out.read_text(encoding="utf-8-sig")
+
+    def under(name):
+        return copy.split(f">{name}</a>", 1)[1].split("<a href=", 1)[0]
+
+    assert 'id="whispers-pic1"' in under("21.pic")
+    assert "</span>no text was read from it.</span>" in under("21.pic")
+    assert "the text read from it is not in another language." in under("22.pic")
+    assert "</span>could not be read.</span>" in under("23.pic")
+    # One that was not read at all, and one the page only shows, have none.
+    assert "whispers" not in under("24.pic")
+    assert copy.count("whispers-none") == 3 + 1  # three notes, and the style
+    # What was read can be looked at beside the picture.
+    assert '<a href="pictures/0002%2022.pic.html">Open the picture with what' in copy
+    assert [p.name for p in written] == ["Report.en.html", "0002 22.pic.html"]
+    page_of = written[1].read_text(encoding="utf-8-sig")
+    assert "Nothing read from this picture is in another language." in page_of
+    assert "<pre>Meeting room B</pre>" in page_of
 
 
 def test_a_block_inside_its_message_goes_and_the_message_stays(tmp_path):

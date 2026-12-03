@@ -372,3 +372,83 @@ def test_paragraphs_read_with_little_confidence_can_be_left_out(tesseract):
     _, confident = ocr.ocr_paragraphs(_Image(), "chi_sim", min_confidence=45.0)
     assert [text for text, _ in everything] == ["会议定于", "ae SS"]
     assert [text for text, _ in confident] == ["会议定于"]
+
+
+def test_print_of_either_kind_is_made_black_on_white():
+    pytest.importorskip("numpy")
+    Image = pytest.importorskip("PIL.Image")
+
+    screen = Image.new("L", (800, 600), 255)
+    screen.paste(40, (100, 60, 500, 66))  # black print
+    screen.paste(190, (100, 120, 500, 126))  # pale grey print beside it
+    screen.paste(126, (60, 250, 740, 350))  # a green button, in greys
+    screen.paste(255, (300, 296, 500, 302))  # white print on it
+    screen.paste(30, (0, 450, 800, 600))  # a dark band
+    screen.paste(230, (100, 520, 500, 526))  # light print on it
+    out = ocr._print_on_white(screen)
+    assert out.size == (800, 600) and out.mode == "L"
+    # Every kind of print is black, the pale as black as the dark.
+    for across, down in ((300, 63), (300, 123), (400, 299), (300, 523)):
+        assert out.getpixel((across, down)) < 40, (across, down)
+    # Every ground is white: the paper, the button and the dark band.
+    for across, down in ((650, 63), (650, 200), (200, 300), (650, 300), (650, 523)):
+        assert out.getpixel((across, down)) > 235, (across, down)
+    # The edge of the button is not drawn: a frame round its print would
+    # have it taken for a picture.
+    assert out.getpixel((400, 250)) > 235 and out.getpixel((60, 300)) > 235
+    # Not for a photograph, which is larger than any screen, nor for
+    # anything that is not a picture.
+    assert ocr._print_on_white(Image.new("L", (3000, 2000), 255)) is None
+    assert ocr._print_on_white(_Image()) is None
+
+
+def test_two_readings_of_a_picture_are_made_one():
+    title = ("Confirm this sign in", (60, 120, 400, 160))
+    pale = ("Messages will be copied", (60, 220, 520, 250))
+    button = ("Continue now", (270, 446, 480, 486))
+    # The fuller reading stands, and what only the other found is added
+    # where it is in the picture.
+    assert ocr._both_readings([title, button], [title, pale]) == [title, pale, button]
+    # Where both read the same place, it is not said twice.
+    worse = ("Confrm ths sign", (62, 121, 398, 161))
+    assert ocr._both_readings([title, pale], [worse]) == [title, pale]
+    assert ocr._both_readings([worse], [title, pale]) == [title, pale]
+    assert ocr._both_readings([], [button]) == [button]
+    assert ocr._both_readings([], []) == []
+
+
+def test_a_picture_that_cannot_be_prepared_twice_is_read_once(tesseract):
+    fake = tesseract(_Tesseract(script="Han", chinese=False))
+    used, paragraphs = ocr.ocr_paragraphs(_Image(), "chi_sim", thorough=True)
+    assert used == "chi_sim+eng" and len(fake.calls) == 1
+    assert paragraphs
+
+
+@pytest.mark.skipif(not ocr_available(), reason="Tesseract not installed")
+def test_pale_print_and_print_on_a_button_are_read_from_a_screen():
+    """One level of grey divides a picture into print and paper: pale print
+    beside black print fell on the paper's side of it and was not read."""
+    pytest.importorskip("numpy")
+    from PIL import Image, ImageDraw, ImageFont
+
+    screen = Image.new("RGB", (750, 1000), "white")
+    draw = ImageDraw.Draw(screen)
+    large = ImageFont.load_default(size=36)
+    draw.text((60, 120), "Confirm this sign in", (30, 30, 30), large)
+    draw.text(
+        (60, 220),
+        "Messages will be copied to the computer",
+        (190, 190, 190),
+        ImageFont.load_default(size=26),
+    )
+    draw.rounded_rectangle((60, 420, 690, 514), radius=10, fill=(7, 193, 96))
+    draw.text((270, 446), "Continue now", "white", large)
+    used, paragraphs = ocr.ocr_paragraphs(
+        screen, "eng", min_confidence=45.0, thorough=True
+    )
+    assert used == "eng"
+    assert [text for text, _ in paragraphs] == [
+        "Confirm this sign in",
+        "Messages will be copied to the computer",
+        "Continue now",
+    ]

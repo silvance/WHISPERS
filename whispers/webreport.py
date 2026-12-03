@@ -25,13 +25,15 @@ Four more things are done with what the page shows:
   folder. It is read with OCR at its full size, not as the thumbnail the
   page shows, and what it says is translated with the rest. The English goes
   under the thumbnail, with a link to a page of its own: the picture with
-  its passages marked, and the English beside it.
+  its passages marked, and the English beside it. A picture that gave
+  nothing to translate has a line under it that says why.
 - **Addresses.** The copy is written in a folder beside the page, so every
   address in it that is relative to the page is rewritten to lead back to
   the report's folder. Nothing the report holds is copied or changed.
 - **Source Info.** Under every message a report names the files of the
   extraction the message was read from, and where in each: several long
-  lines to a message of a few words. On request they are left out of the
+  lines to a message of a few words. The box of a conversation names its
+  files the same way ("Source file:"). On request both are left out of the
   copy (:func:`read`, ``without_sources``). The report itself keeps them.
 
 A page that builds what it shows with a script has little text to find this
@@ -91,10 +93,13 @@ _CSS_IMPORT = re.compile(r"""(@import\s+)(['"])([^'"]+)\2""", re.IGNORECASE)
 _MOST_BOX_LINES = 80
 # The field a message ends with: what comes before it is not a box's.
 _ENDS_MESSAGE = frozenset({"Source Info"})
-# What a message's Source Info block starts with, and anything on that line.
-_SOURCE = re.compile(r"^Source Info\s*[:：]\s*(.*)$", re.IGNORECASE)
-# The name a line starts with: "Source file: ".
-_LABEL = re.compile(r"^[A-Z][A-Za-z ]{0,30}[:：]\s*")
+# What a message's Source Info block starts with, or the files of a
+# conversation in its box, and anything on that line.
+_SOURCE = re.compile(r"^Source (Info|file)\s*[:：]\s*(.*)$", re.IGNORECASE)
+# The field of a box that holds its files.
+_SOURCE_FIELD = "source file"
+# The name a line starts with: "Body file: ". Not the letter of a drive.
+_LABEL = re.compile(r"^[A-Z][A-Za-z ]{1,30}[:：]\s*")
 # A file of an extraction, by the folders that lead to it: the first of them.
 _PATH = re.compile(r"^([^\s/\\][^/\\]*)[/\\]\S")
 # Where in a file something was read: "… : 0x1A2B3", "… : (Size: 4096 bytes)".
@@ -232,10 +237,22 @@ class Page:
     styles: List[Tuple[int, int]] = field(default_factory=list)
     # The Tesseract languages its pictures were read with.
     ocr: Optional[str] = None
-    # The pieces of the page the copy is written without, and the number of
-    # Source Info blocks they are.
+    # The pieces of the page the copy is written without: the Source Info
+    # blocks of this many messages, and the files named in this many boxes.
     cuts: List[Tuple[int, int]] = field(default_factory=list)
     sources_left_out: int = 0
+    source_files_left_out: int = 0
+
+    def left_out_note(self) -> str:
+        """What was left out, in words, or "" where nothing was."""
+        parts = []
+        if self.sources_left_out:
+            parts.append(f"the Source Info block of {self.sources_left_out} message(s)")
+        if self.source_files_left_out:
+            parts.append(
+                f"the Source file lines of {self.source_files_left_out} conversation(s)"
+            )
+        return " and ".join(parts)
 
     def conversation_at(self, offset: int) -> int:
         """The number of the conversation ``offset`` is in; 0 before the first."""
@@ -660,11 +677,12 @@ def _names_a_file(text: str, roots: Set[str], held: bool) -> bool:
 def _leave_out_sources(page: Page, reader: _Reader) -> None:
     """Mark each message's Source Info block, and what of the page it is.
 
-    A block is the passage "Source Info:" and the files named after it. What
-    is cut is each piece of the page that holds nothing else (a table of its
-    own, a row, a paragraph) and, where the block shares its piece with
-    something that stays, only its words and the line breaks that end them.
-    A block this cannot be sure of is left as it is.
+    A block is the passage "Source Info:" and the files named after it, or,
+    in the box of a conversation, "Source file:" and its files. What is cut
+    is each piece of the page that holds nothing else (a table of its own, a
+    row, a paragraph) and, where the block shares its piece with something
+    that stays, only its words and the line breaks that end them. A block
+    this cannot be sure of is left as it is.
     """
     lines, source = page.lines, page.text
     roots = {
@@ -674,9 +692,10 @@ def _leave_out_sources(page: Page, reader: _Reader) -> None:
     } - {""}
     firsts = [box.first for box in reader.boxes]
 
-    def boxed(index: int) -> bool:
+    def boxed(index: int) -> int:
+        """The box the passage at ``index`` is in, counted from 1; 0 for none."""
         at = bisect.bisect_right(firsts, index) - 1
-        return at >= 0 and index <= reader.boxes[at].last
+        return at + 1 if at >= 0 and index <= reader.boxes[at].last else 0
 
     opens, closes = reader.opens, reader.closes
     cuts: List[Tuple[int, int]] = []
@@ -684,17 +703,21 @@ def _leave_out_sources(page: Page, reader: _Reader) -> None:
     while first + 1 < len(lines):
         first += 1
         named = _SOURCE.match(lines[first].text)
-        if named is None or boxed(first):
+        # Under a message it is "Source Info"; in a box it is "Source file".
+        box = boxed(first)
+        if named is None or (named.group(1).lower() == "file") != bool(box):
             continue
-        rest = named.group(1).strip()
+        rest = named.group(2).strip()
         if rest and not _names_a_file(rest, roots, True):
             continue
-        # As far as the passages that follow could be its files at all.
+        # As far as the passages that follow could be its files at all: not
+        # past the box it is in, nor into one, nor to the next thing named.
         far = first
         while (
             far + 1 < len(lines)
             and not lines[far + 1].who
-            and not boxed(far + 1)
+            and boxed(far + 1) == box
+            and not _LABEL.match(lines[far + 1].text)
             and _names_a_file(lines[far + 1].text, roots, True)
         ):
             far += 1
@@ -760,9 +783,19 @@ def _leave_out_sources(page: Page, reader: _Reader) -> None:
                 if at < after and not cut(at) and _INLINE.match(source[line.end : at]):
                     cuts.append((at, reader.break_ends[br]))
         cuts += whole
-        page.sources_left_out += 1
+        if box:
+            page.source_files_left_out += 1
+        else:
+            page.sources_left_out += 1
         first = last
     page.cuts = sorted(cuts)
+    if page.source_files_left_out:
+        for conversation in page.conversations:
+            conversation.fields = [
+                (name, value)
+                for name, value in conversation.fields
+                if name.lower() != _SOURCE_FIELD
+            ]
 
 
 def read(path: PathLike, *, without_sources: bool = False) -> Page:
@@ -856,8 +889,14 @@ def read_pictures(
                     continue
                 if progress is not None:
                     progress(f"Reading picture {done} of {len(page.pictures)}…")
+                # Twice: a picture of a screen has pale print, and print
+                # on coloured buttons, that one reading does not find.
                 chosen, picture.paragraphs = ocr.ocr_paragraphs(
-                    image, lang, found, min_confidence=_PICTURE_MIN_CONFIDENCE
+                    image,
+                    lang,
+                    found,
+                    min_confidence=_PICTURE_MIN_CONFIDENCE,
+                    thorough=True,
                 )
                 picture.read = True
                 used += [code for code in chosen.split("+") if code not in used]
@@ -940,10 +979,10 @@ def header_lines(translated: Translated) -> List[str]:
     lines.append(f"Passages read: {len(page.lines)}")
     if page.conversations:
         lines.append(f"Conversations: {len(page.conversations)}")
-    if page.sources_left_out:
+    if page.left_out_note():
         lines.append(
-            f"Source Info blocks left out: {page.sources_left_out} (the files "
-            "each message was read from; the report itself has them)"
+            f"Left out: {page.left_out_note()} (the files of the extraction "
+            "each was read from; the report itself has them)"
         )
     done = [m for m in translated.marked if not m.piece.missing]
     missing = [m for m in translated.marked if m.piece.missing]
@@ -1111,6 +1150,8 @@ border-left:3px solid #3f8f2f;border-radius:2px;padding:2px 8px;margin:3px 0;
 white-space:normal;text-align:left;direction:ltr;word-break:break-word}
 .whispers-en.whispers-missing{color:#7a1010;background:#fbe9e7;border-left-color:#c62828}
 .whispers-n{all:initial;font:inherit;font-weight:700;color:inherit;margin-right:6px}
+.whispers-en.whispers-none{color:#444;background:#f1f1f1;border-left-color:#9a9a9a;
+font-size:12.5px}
 .whispers-en:target,.whispers-bar:target{outline:3px solid #f0a000}
 @media print{.whispers-up{display:none}}
 """
@@ -1235,6 +1276,27 @@ def picture_page_name(picture: Picture) -> str:
     return f"{picture.number:04d} {name[:80]}.html"
 
 
+def _nothing_note(picture: Picture, pages: str) -> str:
+    """What goes under a picture that gave nothing to translate: why not."""
+    link = ""
+    if picture.problem:
+        said = "could not be read."
+    elif not picture.paragraphs:
+        said = "no text was read from it."
+    else:
+        said = "the text read from it is not in another language."
+        link = (
+            f' <a href="{pages}/{quote(picture_page_name(picture))}">Open the '
+            "picture with what was read</a>"
+        )
+    return (
+        f'<br class="whispers-br"><span class="whispers-en whispers-none" '
+        f'id="whispers-pic{picture.number}" lang="en" title="Read with OCR, '
+        f'which can miss text and misread it">'
+        f'<span class="whispers-n">Picture {picture.number}</span>{said}{link}</span>'
+    )
+
+
 def _picture_note(translated: Translated, picture: Picture, pages: str) -> str:
     """What goes under a picture in the report: what it says, and a way to it."""
     marks = translated.in_picture(picture.number)
@@ -1293,10 +1355,10 @@ def _top(translated: Translated) -> str:
         "Word table. A red box is a language this copy of WHISPERS has no pack "
         "for. "
         + (
-            "The Source Info block under each message, which names the files "
-            "of the extraction the message was read from, is left out of this "
-            "copy. "
-            if page.sources_left_out
+            "Left out of this copy are the files of the extraction each message "
+            "and conversation was read from: the Source Info block under a "
+            "message, and the Source file lines in a conversation's box. "
+            if page.left_out_note()
             else ""
         )
         + "Nothing else of the report is changed, and the report itself is "
@@ -1359,10 +1421,17 @@ def _picture_page(
         )
     name = html.escape(picture.path.name)
     everything = html.escape("\n\n".join(text for text, _ in picture.paragraphs))
+    conversation = translated.page.conversation_at(picture.at)
     where = (
-        f"Conversation {marks[0].conversation}"
-        if translated.page.conversations and marks[0].conversation
+        f"Conversation {conversation}"
+        if translated.page.conversations and conversation
         else ""
+    )
+    table = (
+        "<table><tr><th>No.</th><th>Language</th><th>As read</th>"
+        f"<th>English (machine translation)</th></tr>{''.join(rows)}</table>"
+        if rows
+        else "<p>Nothing read from this picture is in another language.</p>"
     )
     return (
         '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
@@ -1377,9 +1446,8 @@ def _picture_page(
         + " &nbsp;·&nbsp; text read with OCR, which can misread</p>"
         '<div class="pair"><div class="shot"><div class="frame">'
         f'<img src="{_address(picture.path, folder)}" alt="">{"".join(boxes)}'
-        '</div></div><div class="said"><table><tr><th>No.</th><th>Language</th>'
-        "<th>As read</th><th>English (machine translation)</th></tr>"
-        f"{''.join(rows)}</table><h2>Everything read from this picture</h2>"
+        f'</div></div><div class="said">{table}'
+        "<h2>Everything read from this picture</h2>"
         f"<pre>{everything}</pre></div></div></body></html>\n"
     )
 
@@ -1419,8 +1487,8 @@ def write(
 ) -> List[Path]:
     """Write the translated copy of the page at ``out``, and its picture pages.
 
-    The pages for the pictures go in a folder ``pictures`` beside it. Returns
-    everything written, the copy first.
+    Each picture text was read from has a page, in a folder ``pictures``
+    beside the copy. Returns everything written, the copy first.
     """
     page = translated.page
     target = Path(out)
@@ -1436,17 +1504,27 @@ def write(
     # Last: a piece that is left out is not written again in part.
     replaced += [(start, end, "") for start, end in page.cuts]
     added: Dict[int, List[str]] = {page.top: [_top(translated)]}
-    with_text = sorted({m.picture for m in translated.marked if m.picture is not None})
+    foreign = {m.picture for m in translated.marked if m.picture is not None}
+    # A page for each picture the copy leads to: one with text to show.
+    with_text = [
+        p.number
+        for p in page.pictures
+        if p.paragraphs and (p.number in foreign or p.linked)
+    ]
     for mark in translated.marked:
         if mark.line is not None:
             added.setdefault(page.lines[mark.line].end, []).append(
                 _passage_html(translated, mark)
             )
-    for number in with_text:
-        picture = page.pictures[number - 1]
-        added.setdefault(picture.at, []).append(
-            _picture_note(translated, picture, PICTURES_FOLDER)
-        )
+    for picture in page.pictures:
+        if picture.number in foreign:
+            note = _picture_note(translated, picture, PICTURES_FOLDER)
+        elif picture.linked and (picture.read or picture.problem):
+            # A picture a message carried: what became of it is said.
+            note = _nothing_note(picture, PICTURES_FOLDER)
+        else:
+            continue
+        added.setdefault(picture.at, []).append(note)
     for conversation in page.conversations:
         added.setdefault(conversation.at, []).append(_bar(translated, conversation))
     if progress is not None:

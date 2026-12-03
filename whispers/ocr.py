@@ -516,6 +516,92 @@ def _for_reading(image):
     return ImageOps.autocontrast(_on_white(ImageOps.grayscale(image)))
 
 
+# Print is told from its ground within a square this many pixels wide: wider
+# than a stroke of the print on a screen, so a stroke never fills it.
+_PRINT_WINDOW = 15
+# A picture a telephone takes of its own screen is no larger than this many
+# pixels in all. A larger one is a photograph, and is read the one way.
+_SCREEN_PIXELS = 4_500_000
+# Print that differs from its ground by less than this (0-255) is not made
+# any darker than it is: below it lies the grain of a picture.
+_FAINTEST_PRINT = 40
+
+
+def _print_on_white(image):
+    """``image`` with its print black on white, whatever it is printed on.
+
+    A picture of a screen has print that the usual preparation loses: pale
+    grey print on white beside black print, and white print on a coloured
+    button. Tesseract divides the picture into print and paper at one level
+    of grey, the pale print falls on the paper's side of it, and the button
+    goes solid with its print inside.
+
+    Here each point is compared with its own surroundings instead. The
+    ground at a point is what is left when everything narrower than
+    ``_PRINT_WINDOW`` is taken out: once with the dark taken out (print on a
+    light ground) and once with the light taken out (print on a dark one).
+    Whichever of the two the surroundings are nearer to is the ground there,
+    and how far the point is from it is how much it is print. That is then
+    scaled by the strongest print nearby, so pale print comes out as black
+    as any.
+
+    Returns None where it cannot be done: no numpy, not a Pillow image, or a
+    picture too large to be of a screen.
+    """
+    try:
+        import numpy as np
+        from numpy.lib.stride_tricks import sliding_window_view
+        from PIL import Image, ImageFilter, ImageOps
+    except ImportError:
+        return None
+    if not isinstance(image, Image.Image):
+        return None
+    width, height = image.size
+    reduce = _GROUND_REDUCE
+    wide, high = width // reduce * reduce, height // reduce * reduce
+    if min(wide, high) < reduce * _GROUND_PRINT or width * height > _SCREEN_PIXELS:
+        return None
+    grey = ImageOps.grayscale(image).crop((0, 0, wide, high))
+
+    def spread(values, pick):
+        """The lightest (or darkest) value within the window of each point."""
+        margin = _PRINT_WINDOW // 2
+        for axis in (0, 1):
+            edges = [(margin, margin) if at == axis else (0, 0) for at in (0, 1)]
+            windows = sliding_window_view(
+                np.pad(values, edges, mode="edge"), _PRINT_WINDOW, axis=axis
+            )
+            values = pick(windows, axis=-1)
+        return values
+
+    points = np.asarray(grey)
+    light_ground = spread(spread(points, np.max), np.min).astype(np.int16)
+    dark_ground = spread(spread(points, np.min), np.max).astype(np.int16)
+    small = grey.resize((wide // reduce, high // reduce), Image.Resampling.BOX)
+    around = np.asarray(
+        small.filter(ImageFilter.MedianFilter(_GROUND_WINDOW)).resize(
+            (wide, high), Image.Resampling.BILINEAR
+        ),
+        dtype=np.int16,
+    )
+    level = points.astype(np.int16)
+    on_dark = (light_ground - around) > (around - dark_ground)
+    mark = np.where(on_dark, level - dark_ground, light_ground - level)
+    mark = mark.clip(0, 255).astype(np.uint8)
+    strongest = mark.reshape(high // reduce, reduce, wide // reduce, reduce).max(
+        axis=(1, 3)
+    )
+    nearby = (
+        Image.fromarray(strongest)
+        .filter(ImageFilter.MaxFilter(_PRINT_WINDOW))
+        .filter(ImageFilter.BoxBlur(reduce))
+        .resize((wide, high), Image.Resampling.BILINEAR)
+    )
+    scale = np.maximum(np.asarray(nearby, dtype=np.float32), _FAINTEST_PRINT)
+    black = np.clip(mark.astype(np.float32) * 255.0 / scale, 0, 255)
+    return Image.fromarray(255 - black.astype(np.uint8))
+
+
 def _ocr_image(image, lang: Optional[str], found: Optional[List[str]] = None) -> str:
     """OCR a Pillow image with Tesseract and return stripped text."""
     pytesseract = _configure_pytesseract()
@@ -530,12 +616,53 @@ def _ocr_image(image, lang: Optional[str], found: Optional[List[str]] = None) ->
 OcrParagraph = Tuple[str, Tuple[int, int, int, int]]
 
 
+def _overlap(one: Tuple[int, int, int, int], other: Tuple[int, int, int, int]) -> float:
+    """How much of the smaller of two boxes lies inside the other, 0 to 1."""
+    across = min(one[2], other[2]) - max(one[0], other[0])
+    down = min(one[3], other[3]) - max(one[1], other[1])
+    if across <= 0 or down <= 0:
+        return 0.0
+    smaller = min(
+        (one[2] - one[0]) * (one[3] - one[1]),
+        (other[2] - other[0]) * (other[3] - other[1]),
+    )
+    return across * down / smaller if smaller > 0 else 0.0
+
+
+def _both_readings(
+    one: List[OcrParagraph], other: List[OcrParagraph]
+) -> List[OcrParagraph]:
+    """Two readings of one picture as one: the fuller, and what only the
+    other found.
+
+    A paragraph of the lesser reading is added where it lies apart from
+    every paragraph of the fuller. Where the two read the same place, the
+    fuller reading's words stand.
+    """
+
+    def size(reading: List[OcrParagraph]) -> int:
+        return sum(len(text) for text, _ in reading)
+
+    main, rest = (one, other) if size(one) >= size(other) else (other, one)
+    added = [
+        paragraph
+        for paragraph in rest
+        if all(_overlap(paragraph[1], box) < 0.2 for _, box in main)
+    ]
+    if not added:
+        return main
+    return sorted(
+        main + added, key=lambda paragraph: (paragraph[1][1], paragraph[1][0])
+    )
+
+
 def ocr_paragraphs(
     image,
     lang: Optional[str],
     found: Optional[List[str]] = None,
     *,
     min_confidence: float = 0.0,
+    thorough: bool = False,
 ) -> Tuple[str, List[OcrParagraph]]:
     """The paragraphs on a scanned page and where they are, for marking them.
 
@@ -544,14 +671,33 @@ def ocr_paragraphs(
     without spaces. A paragraph read with less average confidence than
     ``min_confidence`` (0-100) is left out: what OCR makes of a photograph of
     something other than text.
+
+    With ``thorough`` the picture is read twice, prepared in two ways, and
+    the two readings are made one (see :func:`_print_on_white` and
+    :func:`_both_readings`). It is for a picture of a screen, and takes
+    about twice as long.
     """
 
     pytesseract = _configure_pytesseract()
     _ensure_tessdata_prefix()
-    image = _for_reading(image)
-    chosen, data = _reading_lang(
-        pytesseract, image, lang, [] if found is None else found
+    scripts = [] if found is None else found
+    chosen, paragraphs = _read_paragraphs(
+        pytesseract, _for_reading(image), lang, scripts, min_confidence
     )
+    again = _print_on_white(image) if thorough else None
+    if again is None:
+        return chosen, paragraphs
+    also, more = _read_paragraphs(pytesseract, again, lang, scripts, min_confidence)
+    used = chosen.split("+")
+    used += [code for code in also.split("+") if code not in used]
+    return "+".join(used), _both_readings(paragraphs, more)
+
+
+def _read_paragraphs(
+    pytesseract, image, lang: Optional[str], found: List[str], min_confidence: float
+) -> Tuple[str, List[OcrParagraph]]:
+    """One reading of ``image`` as it is: the language string, the paragraphs."""
+    chosen, data = _reading_lang(pytesseract, image, lang, found)
     if data is None:
         data = pytesseract.image_to_data(
             image, lang=chosen, output_type=pytesseract.Output.DICT
