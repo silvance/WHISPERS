@@ -171,9 +171,9 @@ Everything most people need is in the **Options** card:
 
   The `.en` models are English only. Non-English audio needs one of the plain
   names (`small`, `medium`, `large-v3`, `turbo`). A note under the box says
-  whether your pick is actually in this build. **Use a model folder…** loads a
-  model kept in a folder on this machine, if your administrator has supplied
-  one.
+  whether your pick is actually in this build. **Use a model folder…**
+  (*Advanced options* → *Processing hardware*) loads a model kept in a folder
+  on this machine, if your administrator has supplied one.
 - **Identify who is speaking** — tick this to label who said what. See the
   next section.
 - **Save a copy to a folder** — where to write the `.txt` (and `.srt`) output.
@@ -804,7 +804,7 @@ The window scores and the conditions are in **Full result text**, **Copy
 result** and exported reports as well (for a search, against the first profile
 in the ranking).
 
-**Thresholds…** shows the exact values in force. They are conservative
+**Thresholds…** (under **Advanced options**) shows the exact values in force. They are conservative
 starting points, not figures calibrated against your recordings, and they are
 recorded in every exported report so a result can always be read against the
 settings that produced it.
@@ -840,15 +840,25 @@ later be read as cleaner than it was.
 arrives.
 
 1. Under **Listen to**, choose **A stream** or **A microphone on this PC**.
-2. For a stream, type its **Stream URL**, or tick **Wait for an incoming
-   connection (this PC hosts the stream)**. **Test connection** checks it
+2. For a stream, type its **Stream URL**. **Test connection** checks it
    before you start. For a microphone, see [A microphone](#a-microphone).
-3. Pick a **Model**. Use a small one (`base.en` or `small.en`) so it keeps
-   up. **Language** works as on the Transcribe page.
-4. **Chunk length (seconds)** trades delay against smoothness: shorter is more
-   live but choppier.
-5. To keep the text as it arrives, tick **Save to file** and **Choose…** where.
-6. Press **Start live transcription**, and **Stop** when you are done.
+3. **Language** works as on the Transcribe page. Leave it on **Auto** for
+   English.
+4. To keep the text as it arrives, tick **Save to file** and **Choose…** where.
+5. Press **Start live transcription**, and **Stop** when you are done.
+
+How it listens is under **Advanced options**, shut until you open it:
+
+- **Model.** A small one (`base.en` or `small.en`) keeps up with speech as
+  it comes. The `.en` models take English only: with **Language** set to
+  anything else, the page will not start with one, opens Advanced options
+  and says so. Choose a model without `.en` in its name.
+- **Chunk length (seconds)** trades delay against smoothness: shorter is more
+  live but choppier.
+- **Skip silence** passes over stretches where nobody speaks.
+- **Wait for an incoming connection (this PC hosts the stream)**: tick it
+  only if the source sends straight to this PC.
+- **Speaker separation method**, in a copy that can separate speakers.
 
 Under the transcript, **Copy** and **Clear** do what they say, and **Open in
 its own window** puts the live transcript on a second screen; it keeps running
@@ -865,8 +875,9 @@ another takes more than a few seconds of each, so:
   file held before the session is kept at the top.
 - When you press **Stop**, the end is checked once more. The status says when
   that is done.
-- Give **People speaking** if you know it, as on the Transcribe page. **Method**
-  is the same choice too.
+- Give **People speaking** if you know it, as on the Transcribe page.
+  **Speaker separation method**, under Advanced options, is the same choice
+  as there.
 - It runs beside the transcription on the same processor. On a slow machine,
   both fall further behind; use the smallest model that is good enough.
 - Someone who has said nothing for more than ten minutes may come back under a
@@ -957,26 +968,42 @@ English.
 2. Press **Translate**. The English appears under **Result**.
 3. **Copy** it, or **Save as Word…**.
 
-Tick **Keep the original under each translated paragraph** to have each
-original paragraph under its translation, for checking.
+Under **Advanced options**, tick **Keep the original under each translated
+paragraph** to have each original paragraph under its translation, for
+checking.
 
 ### A forensic report, or many files
 
 1. Under **Files**, press **Add files…**, or drop the files on the card. A
    report saved as a web page (`.html`) is added the same way: see
-   [A report saved as a web page](#a-report-saved-as-a-web-page).
+   [A report saved as a web page](#a-report-saved-as-a-web-page). For a
+   folder of chat text files, press **Add folder…**: see
+   [A folder of chat text files](#a-folder-of-chat-text-files).
 2. Under **Write each PDF or web page as**, choose **Side by side** (the
    default) or **Reading copy** (both are described below).
-3. Under **Also write, for each PDF, image or web page**, clear the copies
-   you do not use. See [Where the files go](#where-the-files-go).
-4. For a report that holds many chats one after another, see
-   [A chat export with many conversations](#a-chat-export-with-many-conversations)
-   for the two boxes that list them and write each on its own.
-5. If the reports hold small pictures that may have text in them (thumbnails
-   of screenshots, photographed documents), tick **Read the text in every
-   picture, small ones too (slower)**. See [Pictures](#pictures).
-6. Press **Translate files**. If files it would write already exist, it asks
+3. Press **Translate files**. If files it would write already exist, it asks
    first: **Yes** replaces them, **No** skips those files, **Cancel** stops.
+
+That is all a report or a chat export needs. Everything else is under
+**Advanced options**, below the Files card, shut until you open it. What is
+set there is remembered.
+
+| Under | Option | To start with |
+| --- | --- | --- |
+| What is written | Keep the original under each translated paragraph | off |
+| What is written | A Word copy | off |
+| What is written | A text listing of the passages | on |
+| What is written | The text as it was read, before translation | off |
+| Reports and chats | List the conversations of a chat export | on |
+| Reports and chats | Write each conversation of a PDF on its own as well | off |
+| Reports and chats | Leave the source file lines out of the copy of a web page | on |
+| Reports and chats | Write a web page as a side-by-side PDF instead | off |
+| Pictures | Read the text in every picture, small ones too | off |
+
+See [Where the files go](#where-the-files-go) for the copies,
+[A chat export with many conversations](#a-chat-export-with-many-conversations)
+for the two boxes about conversations, and [Pictures](#pictures) for the
+last.
 
 When a side-by-side batch finishes, **Result** lists what each PDF held: how
 many pages have foreign-language text, and how many passages in which
@@ -993,8 +1020,8 @@ has one translation, `<name>.en.txt`, which stays beside it.
 
 The translation itself is always written: the side-by-side PDF, the copy of
 a web page with its English in it, or the reading copy as text. Three more
-copies are written unless you clear their boxes under **Also write, for each
-PDF, image or web page**:
+copies can be written, each with a box under **Advanced options → What is
+written**. Only the text listing is ticked to start with:
 
 | Box | File | What it is for |
 | --- | --- | --- |
@@ -1003,7 +1030,7 @@ PDF, image or web page**:
 | **The text as it was read, before translation** | `<name>.ocr.txt` | What was read from the file, to check against when a scanned page translates oddly. |
 
 The translation needs none of the three. They are made from what was read,
-and are never read back, so a box you clear means a file that is never
+and are never read back, so a box that is clear means a file that is never
 written. Two exceptions, both on the side of not losing work:
 
 - If the side-by-side PDF cannot be written, the text listing is written
@@ -1058,10 +1085,11 @@ begins. WHISPERS finds each of those boxes by its **Participants:** line, the
 way Cellebrite prints it whichever app the chat is from, and takes everything
 up to the next box as that conversation.
 
-Two boxes under **Write each PDF as** say what is made of them.
+Two boxes under **Advanced options → Reports and chats** say what is made of
+them.
 
-**List the conversations of a chat export at the front of the side-by-side
-PDF, and as a spreadsheet** is ticked unless you clear it. With it:
+**List the conversations of a chat export at the front, and as a
+spreadsheet** is ticked unless you clear it. With it:
 
 - `<name>.en.pdf` has a list after its first page. Each row shows a picture of
   the conversation's box, exactly as it is in the original, and beside it:
@@ -1087,8 +1115,8 @@ PDF, and as a spreadsheet** is ticked unless you clear it. With it:
 - `<name>.en.txt` has the list at its top, and a heading where each
   conversation starts.
 
-**Write each conversation on its own as well, in a folder beside the PDF**
-is not ticked unless you tick it. With it, a folder named `conversations`,
+**Write each conversation of a PDF on its own as well, in a folder beside
+it** is not ticked unless you tick it. With it, a folder named `conversations`,
 inside the file's own folder, gets:
 
 - for each conversation with foreign-language text, a side-by-side PDF and a
@@ -1208,9 +1236,9 @@ lines under a message that may be two words. In a conversation of any
 length they are most of the page. The box a conversation starts with names
 its files the same way, after **Source file:**.
 
-**Leave out of the copy of a web page the files of the extraction each
-message and conversation was read from (Source Info, Source file)** is
-ticked to start with. The copy is then written without them:
+**Leave the source file lines out of the copy of a web page (Source Info,
+Source file)**, under **Advanced options → Reports and chats**, is ticked to
+start with. The copy is then written without them:
 
 - The messages follow one another as they do in the app, and the box of a
   conversation goes from **Account** straight to **Body file**. Nothing
@@ -1233,7 +1261,8 @@ prints it.
 
 #### As a PDF instead
 
-Tick **Write a web page as a side-by-side PDF instead** to get the same kind
+Under **Advanced options → Reports and chats**, tick **Write a web page as a
+side-by-side PDF instead** to get the same kind
 of PDF a PDF report gets. The browser already on the machine (Microsoft
 Edge, or Google Chrome if there is no Edge) prints the page to a PDF without
 opening a window, and that PDF is translated like any other:
@@ -1275,16 +1304,59 @@ opening a window, and that PDF is translated like any other:
   the bubbles show. If only the English comes out, the messages are not in
   that PDF, and the web page is the way.
 
+### A folder of chat text files
+
+Cellebrite writes each conversation of an extraction as a text file as well:
+`chat-1.txt`, `chat-2.txt` and so on, the **Body file** each conversation's
+box names. Now and then those files are all that is handed over. Added one
+at a time they come back as as many translations again, with nothing to say
+which is which.
+
+Press **Add folder…** and choose the folder the text files are in, or drop
+the folder on the Files card. It is listed as one entry, `chats (folder)`.
+**Translate files** then does two things:
+
+1. **Puts the text files together as one page.** A folder `chats
+   translation` is written beside the folder, and in it `chats.html`: every
+   text file of the folder, one after another in the order of their numbers
+   (`chat-2` before `chat-10`). Each starts with a box that names the file
+   and gives its SHA-256. Under the box are the lines of the file, as they
+   are in it. Nothing in a file is left out, moved or changed, and the files
+   themselves are not touched.
+2. **Translates that page like any report saved as a web page.**
+   `chats.en.html` is the page with the English under each passage in
+   another language, and a list of the conversations at the top, one for
+   each file. See [A report saved as a web page](#a-report-saved-as-a-web-page):
+   everything said there of the copy, the list and the extra copies holds
+   here. With **Write a web page as a side-by-side PDF instead** ticked
+   (Advanced options), the page is printed and you get `chats.en.pdf`.
+
+Worth knowing:
+
+- Only the `.txt` files directly in the folder are taken, not those in
+  folders inside it.
+- Where a file starts with lines such as `Start Time:` and `Participants:`,
+  they go in its box, and the list names who is in each conversation. A
+  file without them is listed by its name.
+- A file that is not saved as UTF-8 cannot be read reliably and is left out
+  of the page. The page says so where the file would have been, and so does
+  **Result**.
+- **This was built without a real file of this kind to go by.** It does not
+  depend on how the file is laid out: every line of it is on the page, and
+  every line in another language is translated. If the page reads oddly for
+  the files you have (messages run together, or the box takes lines it
+  should not), that is what to report.
+
 ### Reading copy: emails and letters
 
 **Reading copy** writes the translation as continuous text, which is easier to
 read through. Each PDF or image gets, in its folder:
 
 - `<name>.en.txt`: the translation;
-- `<name>.en.docx`: the translation as a Word document, unless you clear
-  **A Word copy**;
-- `<name>.ocr.txt`: the extracted text, exactly as it came out, unless you
-  clear **The text as it was read, before translation**.
+- `<name>.en.docx`: the translation as a Word document, with **A Word copy**
+  ticked;
+- `<name>.ocr.txt`: the extracted text, exactly as it came out, with **The
+  text as it was read, before translation** ticked.
 
 Images are always written as a reading copy.
 
@@ -1382,7 +1454,7 @@ page's text.
 - **Small pictures are counted, and read on request.** A chat export can hold
   thumbnails by the thousand. The first page of the side-by-side PDF says how
   many pictures were not read and on which pages, and so does **Result**.
-  Tick **Read the text in every picture, small ones too (slower)** to read
+  Under **Advanced options**, tick **Read the text in every picture, small ones too (slower)** to read
   them, which adds a few seconds for each.
 - What is found in a picture is marked on it and translated like any other
   passage, and in a reading copy it stands where the picture was.
@@ -1455,13 +1527,13 @@ rules out half the possibilities in one look.
 | Setup asks for a disk or a `.bin` file | The `WHISPERS-Setup-N.bin` files must be in the same folder as `WHISPERS-Setup.exe`. Copy them all across and run Setup again. |
 | A scanned page translates as nonsense | Choose its language under **From** on the Translate page and run it again. |
 | A chat you know has Spanish (or another Latin-letter language) shows little or none | Choose that language under **From** and run it again. Short messages are only caught once the tool knows to look for the language. |
-| The first page says pictures were not read | Tick **Read the text in every picture, small ones too (slower)** and run it again, or open those pages in the original. |
+| The first page says pictures were not read | Under **Advanced options**, tick **Read the text in every picture, small ones too (slower)** and run it again, or open those pages in the original. |
 | A chat export was not split into conversations | Its conversations are found by the **Participants:** line of the box each starts with. A report laid out another way is written as one file; say what its box looks like to whoever maintains WHISPERS. |
 | The PDF has a list of conversations but no bookmarks | **System status** shows whether **PDF bookmarks (pypdf)** is in this copy. If it is, Result says why they could not be added. |
 | A PDF report shows chat bubbles with no message in them | Try **Extract from image/PDF…** on it: the text may be in the file all the same. If it is not, save the report from Cellebrite as HTML and add that file instead. See [A report saved as a web page](#a-report-saved-as-a-web-page). |
-| The copy of a web page still has the Source Info blocks or the Source file lines, or some of them | The box **Leave out of the copy of a web page the files of the extraction…** is cleared, or the report sets them out in a way WHISPERS does not take for one (it leaves in anything it is not sure of). The top of the copy says how many were left out. |
+| The copy of a web page still has the Source Info blocks or the Source file lines, or some of them | The box **Leave the source file lines out of the copy of a web page** (Advanced options) is cleared, or the report sets them out in a way WHISPERS does not take for one (it leaves in anything it is not sure of). The top of the copy says how many were left out. |
 | The copy of a web page has no pictures or looks unstyled | It was moved out of the export folder. Put the `<name> translation` folder back beside the page it was made from. |
-| A picture in a web page was not translated | The grey line under its thumbnail says why: no text was read from it, what was read is not in another language, or it could not be read. A picture with no line under it is one the page only shows small (a thumbnail with no link to the file): tick **Read the text in every picture, small ones too**. OCR misses some print, pale print and print on photographs most of all. |
+| A picture in a web page was not translated | The grey line under its thumbnail says why: no text was read from it, what was read is not in another language, or it could not be read. A picture with no line under it is one the page only shows small (a thumbnail with no link to the file): tick **Read the text in every picture, small ones too** (Advanced options). OCR misses some print, pale print and print on photographs most of all. |
 | A web page asked for as a PDF came out as a copy of the page | **Result** says why: no browser was found (Microsoft Edge or Google Chrome), or the browser did not print it. A machine's policy can stop a browser printing without a window; whoever looks after the machine can say. |
 | The side-by-side page is sideways | The page is stored that way in the PDF. The passages are still marked where they are; turn the view in your PDF reader. |
 | Every message of a scanned chat starts with the sender's name, oddly translated | On a scanned page the sender's line and the message can be read as one paragraph, and are then translated together. A report exported with its text (not as pictures of pages) keeps them apart. |

@@ -302,10 +302,11 @@ def decoded(data: bytes) -> str:
     named = _CHARSET.search(data[:4096])
     for charset in ([named.group(1).decode("ascii")] if named else []) + ["utf-8-sig"]:
         try:
-            return data.decode(charset)
+            # The mark a UTF-8 file can start with is not part of the page.
+            return data.decode(charset).lstrip("\ufeff")
         except (LookupError, UnicodeDecodeError):
             continue
-    return data.decode("utf-8", errors="replace")
+    return data.decode("utf-8", errors="replace").lstrip("\ufeff")
 
 
 def page_text(path: PathLike) -> str:

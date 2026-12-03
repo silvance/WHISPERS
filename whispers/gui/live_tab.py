@@ -51,11 +51,12 @@ from ..watchlist import Matcher
 from .dialogs import active_window
 from .errors import friendly_error
 from .popout import PanelWindow
-from .theme import SPACE_LG, SPACE_SM, SPACE_XS, Style, theme
+from .theme import SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS, Style, theme
 from .transcribe_tab import ENGINE_CHOICES, ENGINE_LABELS, engine_labels
 from .watch_marks import mark
 from .widgets import (
     Card,
+    Disclosure,
     PageHeader,
     append_line,
     bind_wheel,
@@ -189,6 +190,15 @@ class LiveTab:
         source_card.pack(fill="x")
         settings = source_card.body
         settings.columnconfigure(1, weight=1)
+        # What listening needs is in the card: what to listen to, the
+        # language, and whether to keep it. How it listens is here, shut to
+        # start with, as on the other pages.
+        self._advanced = Disclosure(container, "Advanced options")
+        self._advanced.pack(fill="x", pady=(SPACE_MD, 0))
+        listening = Card(self._advanced.body, "Listening")
+        listening.pack(fill="x")
+        more = listening.body
+        more.columnconfigure(1, weight=1)
 
         ttk.Label(settings, text="Listen to", style=Style.FIELD_LABEL).grid(
             row=0, column=0, sticky="w", padx=(0, 8), pady=4
@@ -216,25 +226,31 @@ class LiveTab:
         url_label.grid(row=1, column=0, sticky="w", padx=(0, 8), pady=4)
         url_entry = ttk.Entry(settings, textvariable=self.source_var)
         url_entry.grid(row=1, column=1, columnspan=2, sticky="ew", pady=4)
-        listen = ttk.Checkbutton(
-            settings,
-            text="Wait for an incoming connection (this PC hosts the stream)",
-            variable=self.listen_var,
-            style=Style.CHECK,
-        )
-        listen.grid(row=2, column=1, columnspan=2, sticky="w")
         stream_hint = ttk.Label(
             settings,
             text=(
-                "For example, a GoPro streaming to a local RTMP server. Tick "
-                "the box only if the source sends straight to this PC."
+                "Where the stream is read from: for example, a GoPro streaming "
+                "to a local RTMP server."
             ),
             wraplength=560,
             justify="left",
             style=Style.META,
         )
-        stream_hint.grid(row=3, column=1, columnspan=2, sticky="w", pady=(SPACE_XS, 0))
-        self._stream_rows = [url_label, url_entry, listen, stream_hint]
+        stream_hint.grid(row=2, column=1, columnspan=2, sticky="w", pady=(SPACE_XS, 0))
+        listen = ttk.Checkbutton(
+            more,
+            text="Wait for an incoming connection (this PC hosts the stream)",
+            variable=self.listen_var,
+            style=Style.CHECK,
+        )
+        listen.grid(row=5, column=1, columnspan=2, sticky="w", pady=(SPACE_SM, 0))
+        listen_hint = ttk.Label(
+            more,
+            text="Tick it only if the source sends straight to this PC.",
+            style=Style.META,
+        )
+        listen_hint.grid(row=6, column=1, columnspan=2, sticky="w")
+        self._stream_rows = [url_label, url_entry, stream_hint, listen, listen_hint]
 
         mic_label = ttk.Label(settings, text="Microphone", style=Style.FIELD_LABEL)
         mic_label.grid(row=1, column=0, sticky="w", padx=(0, 8), pady=4)
@@ -281,24 +297,24 @@ class LiveTab:
         model_values = (
             list(self._bundled_models) if self._bundled_models else list(MODEL_SIZES)
         )
-        ttk.Label(settings, text="Model", style=Style.FIELD_LABEL).grid(
-            row=4, column=0, sticky="w", padx=(0, 8), pady=4
+        ttk.Label(more, text="Model", style=Style.FIELD_LABEL).grid(
+            row=0, column=0, sticky="w", padx=(0, 8), pady=4
         )
         # Pick-only wherever models are bundled, and always in a shipped copy:
         # a typed name the bundle does not hold could only be downloaded.
         locked = bool(self._bundled_models) or is_bundle()
         ttk.Combobox(
-            settings,
+            more,
             textvariable=self.model_var,
             values=model_values,
             width=18,
             state="readonly" if locked else "normal",
-        ).grid(row=4, column=1, sticky="w", pady=4)
+        ).grid(row=0, column=1, sticky="w", pady=4)
         ttk.Label(
-            settings,
+            more,
             text="Use a small model (base.en / small.en) so it keeps up with live.",
             style=Style.META,
-        ).grid(row=5, column=1, columnspan=2, sticky="w")
+        ).grid(row=1, column=1, columnspan=2, sticky="w")
 
         ttk.Label(settings, text="Language", style=Style.FIELD_LABEL).grid(
             row=6, column=0, sticky="w", padx=(0, 8), pady=4
@@ -310,27 +326,27 @@ class LiveTab:
             width=10,
         ).grid(row=6, column=1, sticky="w", pady=4)
 
-        ttk.Label(
-            settings, text="Chunk length (seconds)", style=Style.FIELD_LABEL
-        ).grid(row=7, column=0, sticky="w", padx=(0, 8), pady=4)
-        ttk.Entry(settings, textvariable=self.segment_var, width=8).grid(
-            row=7, column=1, sticky="w", pady=4
+        ttk.Label(more, text="Chunk length (seconds)", style=Style.FIELD_LABEL).grid(
+            row=2, column=0, sticky="w", padx=(0, 8), pady=4
+        )
+        ttk.Entry(more, textvariable=self.segment_var, width=8).grid(
+            row=2, column=1, sticky="w", pady=4
         )
         ttk.Label(
-            settings,
+            more,
             text="Shorter = more live but choppier; longer = smoother but more lag.",
             style=Style.META,
-        ).grid(row=8, column=1, columnspan=2, sticky="w")
+        ).grid(row=3, column=1, columnspan=2, sticky="w")
 
         ttk.Checkbutton(
-            settings,
+            more,
             text="Skip silence",
             variable=self.vad_var,
             style=Style.CHECK,
-        ).grid(row=9, column=1, columnspan=2, sticky="w", pady=(4, 0))
+        ).grid(row=4, column=1, columnspan=2, sticky="w", pady=(4, 0))
 
         if diarization_available():
-            self._build_speaker_rows(settings, row=10)
+            self._build_speaker_rows(settings, more, row=10)
 
         # Optional: append the live transcript to a file as it comes in.
         save_row = ttk.Frame(settings, style=Style.CARD_INNER)
@@ -401,7 +417,9 @@ class LiveTab:
         self._update_save_state()
         bind_wheel(canvas, container)
 
-    def _build_speaker_rows(self, settings: ttk.Frame, *, row: int) -> None:
+    def _build_speaker_rows(
+        self, settings: ttk.Frame, more: ttk.Frame, *, row: int
+    ) -> None:
         ttk.Checkbutton(
             settings,
             text="Show who is speaking",
@@ -417,16 +435,16 @@ class LiveTab:
         ttk.Label(
             people, text="leave empty to let it work it out", style=Style.META
         ).pack(side="left", padx=(SPACE_SM, 0))
-        ttk.Label(settings, text="Method", style=Style.FIELD_LABEL).grid(
-            row=row + 2, column=0, sticky="w", padx=(0, 8), pady=4
+        ttk.Label(more, text="Speaker separation method", style=Style.FIELD_LABEL).grid(
+            row=7, column=0, sticky="w", padx=(0, 8), pady=(SPACE_SM, 4)
         )
         ttk.Combobox(
-            settings,
+            more,
             textvariable=self.engine_var,
             values=engine_labels(),
             state="readonly",
             width=34,
-        ).grid(row=row + 2, column=1, sticky="w", pady=4)
+        ).grid(row=7, column=1, sticky="w", pady=(SPACE_SM, 4))
         ttk.Label(
             settings,
             text=(
@@ -621,6 +639,18 @@ class LiveTab:
             return
         language = self.language_var.get().strip()
         language_arg = None if language in ("", "Auto") else language
+        chosen = self.model_var.get().strip()
+        if language_arg not in (None, "en") and chosen.endswith(".en"):
+            # The model is out of sight under Advanced options, and an
+            # English-only one writes English whatever is said.
+            self._advanced.set_expanded(True)
+            self.status_var.set(
+                f"The model {chosen} takes English only, and Language is set to "
+                f"{language}. Under Advanced options, choose a model without "
+                ".en in its name (for example small), or set Language back to "
+                "Auto for English."
+            )
+            return
         try:
             # The same policy as the Transcribe page, so the two cannot differ
             # about what this copy may load.

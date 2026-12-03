@@ -335,7 +335,6 @@ class SpeakerCompareTab:
             actions, "Search all profiles", self._search_gallery
         )
         self._gallery_button.pack(side="left", padx=(SPACE_SM, 0))
-        subtle_button(actions, "Thresholds…", self._show_thresholds).pack(side="right")
         # What is still missing, beside the buttons it holds back.
         self._action_hint_var = tk.StringVar(value="")
         ttk.Label(
@@ -353,7 +352,9 @@ class SpeakerCompareTab:
         self.banner.insert_before(self._status_label)
         self.banner.wrap_to(parent)
 
-        advanced = Disclosure(parent, "Advanced")
+        # The same name as on the other pages, for the same thing: what most
+        # comparisons never need.
+        self._advanced = advanced = Disclosure(parent, "Advanced options")
         advanced.pack(fill="x", pady=(SPACE_SM, 0))
         ttk.Checkbutton(
             advanced.body,
@@ -366,10 +367,18 @@ class SpeakerCompareTab:
                 "Only for an older profile that does not record which model made "
                 "it. A profile from a different model is always refused."
             ),
-            style=Style.MUTED,
+            style=Style.PAGE_SUBTITLE,
             wraplength=560,
             justify="left",
         ).pack(anchor="w", padx=(SPACE_XL, 0))
+        limits = ttk.Frame(advanced.body, style=Style.PAGE)
+        limits.pack(fill="x", pady=(SPACE_SM, 0))
+        subtle_button(limits, "Thresholds…", self._show_thresholds).pack(side="left")
+        ttk.Label(
+            limits,
+            text="The values in force that a result is read against.",
+            style=Style.PAGE_SUBTITLE,
+        ).pack(side="left", padx=(SPACE_SM, 0))
 
     # -- Step 3: what was found --------------------------------------------
 
@@ -609,7 +618,7 @@ class SpeakerCompareTab:
             )
         else:
             self._reference_rows["model"].set(
-                "unknown (older profile); comparing needs confirmation under Advanced",
+                "unknown (older profile); comparing needs confirmation under Advanced options",
                 style_name=Style.WARNING,
             )
         # Still maintained for anything that reads the plain string.

@@ -1367,9 +1367,10 @@ def _top(translated: Translated) -> str:
     ]
     conversations = page.conversations
     if conversations:
+        # "File" is what a page put together from text files has in each box.
         extra = [
             n
-            for n in ("Start Time", "Last Activity")
+            for n in ("File", "Start Time", "Last Activity")
             if any(c.value(n) for c in conversations)
         ]
         opened = " open" if len(conversations) <= _OPEN_LIST else ""

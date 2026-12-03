@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from .. import bookmarks, conversations, webpage, webreport
+from .. import bookmarks, chatfiles, conversations, webpage, webreport
 from ..documents import parse, parse_pages, remove_page_furniture
 from ..export import (
     side_by_side_docx,
@@ -47,6 +47,7 @@ from .errors import friendly_error
 from .theme import SPACE_LG, SPACE_MD, SPACE_SM, SPACE_XS, Style
 from .widgets import (
     Card,
+    Disclosure,
     PageHeader,
     bind_wheel,
     primary_button,
@@ -107,9 +108,11 @@ class TranslateTab:
         self.pdf_output_var = tk.StringVar(value=SIDE_BY_SIDE)
         self.read_pictures_var = tk.BooleanVar(value=False)
         # The copies written for a PDF or image besides the translation itself.
-        self.word_copy_var = tk.BooleanVar(value=True)
+        # Only the listing to start with: it is the translation kept as text
+        # whatever becomes of the rest. The others are for whoever asks.
+        self.word_copy_var = tk.BooleanVar(value=False)
         self.text_listing_var = tk.BooleanVar(value=True)
-        self.extracted_text_var = tk.BooleanVar(value=True)
+        self.extracted_text_var = tk.BooleanVar(value=False)
         # What is made of a chat export that holds many conversations.
         self.list_conversations_var = tk.BooleanVar(value=True)
         self.split_conversations_var = tk.BooleanVar(value=False)
@@ -151,25 +154,16 @@ class TranslateTab:
         ttk.Label(lang_frame, text="English", style=Style.BODY).grid(
             row=1, column=1, sticky="w", pady=SPACE_XS
         )
-        ttk.Checkbutton(
-            lang_frame,
-            text="Keep the original under each translated paragraph",
-            variable=self.keep_original_var,
-            style=Style.CHECK,
-        ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(SPACE_SM, 0))
         ttk.Label(
             lang_frame,
             text=(
-                "Each paragraph is translated on its own: English is left as it "
-                "was, and with a language chosen under From, other languages are "
-                "still detected. Repeated page headers and footers are left out, "
-                "and an exported email keeps its header, with the subject "
-                "translated."
+                "English is left as it is. With a language chosen under From, "
+                "other languages are still found and translated."
             ),
             wraplength=620,
             justify="left",
             style=Style.META,
-        ).grid(row=3, column=0, columnspan=3, sticky="w", pady=(SPACE_XS, 0))
+        ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(SPACE_XS, 0))
         self.translate_hint_var = tk.StringVar()
         ttk.Label(
             lang_frame,
@@ -177,7 +171,7 @@ class TranslateTab:
             wraplength=620,
             justify="left",
             style=Style.MUTED,
-        ).grid(row=4, column=0, columnspan=3, sticky="w", pady=(SPACE_SM, 0))
+        ).grid(row=3, column=0, columnspan=3, sticky="w", pady=(SPACE_SM, 0))
 
         # --- Paste box -----------------------------------------------------
         paste_card = Card(container, "Text")
@@ -241,6 +235,9 @@ class TranslateTab:
         secondary_button(row, "Add files…", self._add_translate_files).pack(
             side="left", padx=(SPACE_SM, 0)
         )
+        secondary_button(row, "Add folder…", self._add_translate_folder).pack(
+            side="left", padx=(SPACE_SM, 0)
+        )
         subtle_button(row, "Clear", self._clear_translate_files).pack(side="left")
         ttk.Label(
             batch_frame,
@@ -250,19 +247,13 @@ class TranslateTab:
             style=Style.MUTED,
         ).pack(anchor="w", pady=(SPACE_SM, 0))
         batch_help = (
-            "A text file is translated to <name>.en.txt next to it. A report "
-            "saved as a web page (.html) is copied with the English under each "
-            "passage in another language (<name>.en.html, in a folder named "
-            '"<name> translation" beside it); add the page itself, and leave it '
-            "in its folder."
+            'Each file gets a folder beside it, named "<name> translation", '
+            "with its translation in it. A report saved as a web page (.html) "
+            "stays in its folder: add the page itself. A folder of text files "
+            "(the chat-1.txt, chat-2.txt of an extraction) is put together and "
+            "translated as one page. A single text file is translated to "
+            "<name>.en.txt next to it."
         )
-        if self._ocr_available:
-            batch_help += (
-                " What is written for a PDF or an image goes into a folder of its "
-                "own beside the original, named the same way. Images and scanned "
-                "pages are read with OCR first, and so are the pictures a web "
-                "page leads to."
-            )
         ttk.Label(
             batch_frame,
             text=batch_help,
@@ -279,8 +270,8 @@ class TranslateTab:
             ttk.Radiobutton(
                 batch_frame,
                 text=(
-                    "Side by side: each page with foreign-language text beside its "
-                    "English, passages numbered (<name>.en.pdf, and a Word table)"
+                    "Side by side, for reports and chats: the English beside "
+                    "each page, or under each passage of a web page"
                 ),
                 variable=self.pdf_output_var,
                 value=SIDE_BY_SIDE,
@@ -289,137 +280,16 @@ class TranslateTab:
             ttk.Radiobutton(
                 batch_frame,
                 text=(
-                    "Reading copy: the translation as continuous text. Emails are "
-                    "listed, then shown one at a time with only their date, sender, "
-                    "recipients, subject and what they say"
+                    "Reading copy, for emails and letters: the translation as "
+                    "continuous text"
                 ),
                 variable=self.pdf_output_var,
                 value=READING_COPY,
                 style=Style.RADIO,
             ).pack(anchor="w")
-            ttk.Label(
-                batch_frame,
-                text=(
-                    "Side by side suits forensic reports (Cellebrite, AXIOM) and "
-                    "chats: every passage stays on its page, where it can be found "
-                    "again. Use the reading copy for exported emails, which come "
-                    "without their transport headers and report fields, or to "
-                    "read a letter through. A web page written side by side is "
-                    "a copy of it with the English under each passage, a list "
-                    "of its conversations, and a page for each picture it leads "
-                    "to that has text."
-                ),
-                wraplength=620,
-                justify="left",
-                style=Style.META,
-            ).pack(anchor="w")
-            ttk.Checkbutton(
-                batch_frame,
-                text=(
-                    "Write a web page as a side-by-side PDF instead, printed by "
-                    "the browser on this machine (which is given no network)"
-                ),
-                variable=self.web_as_pdf_var,
-                style=Style.CHECK,
-            ).pack(anchor="w")
-            ttk.Checkbutton(
-                batch_frame,
-                text=(
-                    "Leave out of the copy of a web page the files of the "
-                    "extraction each message and conversation was read from "
-                    "(Source Info, Source file)"
-                ),
-                variable=self.web_without_sources_var,
-                style=Style.CHECK,
-            ).pack(anchor="w")
-            ttk.Label(
-                batch_frame,
-                text="Also write, for each PDF, image or web page",
-                style=Style.FIELD_LABEL,
-            ).pack(anchor="w", pady=(SPACE_SM, 0))
-            for text, variable in (
-                ("A Word copy (<name>.en.docx)", self.word_copy_var),
-                (
-                    "A text listing of the passages (<name>.en.txt)",
-                    self.text_listing_var,
-                ),
-                (
-                    "The text as it was read, before translation (<name>.ocr.txt)",
-                    self.extracted_text_var,
-                ),
-            ):
-                ttk.Checkbutton(
-                    batch_frame, text=text, variable=variable, style=Style.CHECK
-                ).pack(anchor="w")
-            ttk.Label(
-                batch_frame,
-                text=(
-                    "The translation needs none of these: clear the ones you do "
-                    "not use. A reading copy is always written as text. With "
-                    "From on English (OCR only), the text as it was read is the "
-                    "result, so it is always written."
-                ),
-                wraplength=620,
-                justify="left",
-                style=Style.META,
-            ).pack(anchor="w")
-            ttk.Checkbutton(
-                batch_frame,
-                text=(
-                    "List the conversations of a chat export at the front of the "
-                    "side-by-side PDF, and as a spreadsheet"
-                ),
-                variable=self.list_conversations_var,
-                style=Style.CHECK,
-            ).pack(anchor="w", pady=(SPACE_SM, 0))
-            ttk.Checkbutton(
-                batch_frame,
-                text=(
-                    "Write each conversation on its own as well, in a folder "
-                    "beside the PDF"
-                ),
-                variable=self.split_conversations_var,
-                style=Style.CHECK,
-            ).pack(anchor="w")
-            ttk.Label(
-                batch_frame,
-                text=(
-                    "A report of chats prints one conversation after another, "
-                    "each starting with a box that names its participants. The "
-                    "list shows every box with the pages its conversation is "
-                    "on, and the PDF gets a bookmark for each "
-                    "(<name>.en.conversations.xlsx is the same list, to sort and "
-                    "filter). On its own, each conversation with "
-                    "foreign-language text gets a side-by-side PDF and a text "
-                    "listing, named by its number and participants, in a "
-                    "folder named conversations. A file with no such boxes is "
-                    "written as usual."
-                ),
-                wraplength=620,
-                justify="left",
-                style=Style.META,
-            ).pack(anchor="w")
-            ttk.Checkbutton(
-                batch_frame,
-                text="Read the text in every picture, small ones too (slower)",
-                variable=self.read_pictures_var,
-                style=Style.CHECK,
-            ).pack(anchor="w", pady=(SPACE_SM, 0))
-            ttk.Label(
-                batch_frame,
-                text=(
-                    "A report page can hold pictures with text in them. Large "
-                    "ones are always read: a message shown as a picture, a "
-                    "full-width screenshot. Small ones (the thumbnails in a "
-                    "chat) are counted, and read only when this is ticked, which "
-                    "adds a few seconds for each."
-                ),
-                wraplength=620,
-                justify="left",
-                style=Style.META,
-            ).pack(anchor="w")
         # Drop files onto the batch box to add them to the queue.
         register_drop(self.root, self._dnd_ok, batch_frame, self._on_drop_files)
+        self._build_advanced(container)
 
         # --- Run controls + progress --------------------------------------
         run_frame = ttk.Frame(container, style=Style.PAGE)
@@ -441,6 +311,96 @@ class TranslateTab:
 
         self._refresh_languages()
         bind_wheel(translate_canvas, container)
+
+    def _build_advanced(self, parent: tk.Misc) -> None:
+        """Everything a translation can be asked for beyond the usual.
+
+        Shut to start with. What is set as a copy of WHISPERS arrives is what
+        suits a report or a chat export in the field: the translation, a
+        list of the conversations, and nothing an analyst has to clear away.
+        The rest is here for whoever needs it, and is remembered once set.
+        """
+        self._advanced = Disclosure(parent, "Advanced options")
+        self._advanced.pack(fill="x", pady=(SPACE_MD, 0))
+        body = self._advanced.body
+
+        def tick(card: Card, text: str, variable: tk.BooleanVar) -> None:
+            ttk.Checkbutton(
+                card.body, text=text, variable=variable, style=Style.CHECK
+            ).pack(anchor="w")
+
+        def note(card: Card, text: str) -> None:
+            ttk.Label(
+                card.body, text=text, wraplength=620, justify="left", style=Style.META
+            ).pack(anchor="w", pady=(SPACE_XS, 0))
+
+        copies = Card(body, "What is written")
+        copies.pack(fill="x")
+        tick(
+            copies,
+            "Keep the original under each translated paragraph",
+            self.keep_original_var,
+        )
+        tick(copies, "A Word copy (<name>.en.docx)", self.word_copy_var)
+        tick(
+            copies,
+            "A text listing of the passages (<name>.en.txt)",
+            self.text_listing_var,
+        )
+        tick(
+            copies,
+            "The text as it was read, before translation (<name>.ocr.txt)",
+            self.extracted_text_var,
+        )
+        note(
+            copies,
+            "The original is kept under pasted text, text files and reading "
+            "copies. The three copies are extras for a PDF, an image or a web "
+            "page: the translation needs none of them. A reading copy is "
+            "always written as text.",
+        )
+
+        reports = Card(body, "Reports and chats")
+        reports.pack(fill="x", pady=(SPACE_MD, 0))
+        tick(
+            reports,
+            "List the conversations of a chat export at the front, and as a "
+            "spreadsheet",
+            self.list_conversations_var,
+        )
+        if self._ocr_available:
+            tick(
+                reports,
+                "Write each conversation of a PDF on its own as well, in a "
+                "folder beside it",
+                self.split_conversations_var,
+            )
+        tick(
+            reports,
+            "Leave the source file lines out of the copy of a web page (Source "
+            "Info, Source file)",
+            self.web_without_sources_var,
+        )
+        if self._ocr_available:
+            tick(
+                reports,
+                "Write a web page as a side-by-side PDF instead (printed by the "
+                "browser on this machine, with no network)",
+                self.web_as_pdf_var,
+            )
+            pictures = Card(body, "Pictures")
+            pictures.pack(fill="x", pady=(SPACE_MD, 0))
+            tick(
+                pictures,
+                "Read the text in every picture, small ones too (slower)",
+                self.read_pictures_var,
+            )
+            note(
+                pictures,
+                "Large pictures, and the pictures a message carried, are "
+                "always read. Thumbnails and icons are read only when this is "
+                "ticked, which adds a few seconds for each.",
+            )
 
     # -- Cancellation ------------------------------------------------------
 
@@ -786,6 +746,12 @@ class TranslateTab:
         )
         self._add_translate_paths([Path(raw) for raw in paths if raw])
 
+    def _add_translate_folder(self) -> None:
+        """Add a folder of text files, to be translated as one page."""
+        chosen = filedialog.askdirectory(parent=active_window(self.root))
+        if chosen:
+            self._add_translate_paths([Path(chosen)])
+
     def _add_translate_paths(self, paths: List[Path]) -> None:
         for path in paths:
             if path not in self._translate_files:
@@ -801,7 +767,10 @@ class TranslateTab:
         if not count:
             self.translate_files_var.set("No files selected.")
             return
-        names = ", ".join(p.name for p in self._translate_files[:5])
+        names = ", ".join(
+            f"{p.name} (folder)" if p.is_dir() else p.name
+            for p in self._translate_files[:5]
+        )
         more = "" if count <= 5 else f" (+{count - 5} more)"
         self.translate_files_var.set(f"{count} file(s): {names}{more}")
 
@@ -866,9 +835,9 @@ class TranslateTab:
         if output in (SIDE_BY_SIDE, READING_COPY):
             self.pdf_output_var.set(str(output))
         self.read_pictures_var.set(bool(data.get("read_pictures", False)))
-        self.word_copy_var.set(bool(data.get("word_copy", True)))
+        self.word_copy_var.set(bool(data.get("word_copy", False)))
         self.text_listing_var.set(bool(data.get("text_listing", True)))
-        self.extracted_text_var.set(bool(data.get("extracted_text", True)))
+        self.extracted_text_var.set(bool(data.get("extracted_text", False)))
         self.list_conversations_var.set(bool(data.get("list_conversations", True)))
         self.split_conversations_var.set(bool(data.get("split_conversations", False)))
         self.web_as_pdf_var.set(bool(data.get("web_as_pdf", False)))
@@ -910,6 +879,10 @@ class TranslateTab:
 
     def _outputs_of(self, src: Path) -> List[Path]:
         """What translating ``src`` would write, as this page is set."""
+        if src.is_dir():
+            # The page its text files are put together as, and what that
+            # page then gets as any web page does.
+            return [_chat_page(src)] + self._outputs_of(_chat_page(src))
         return _outputs(
             src,
             self._writes_side_by_side(src),
@@ -970,7 +943,7 @@ class TranslateTab:
             note += (
                 " The page has little text of its own. If it builds what it "
                 "shows with a script, have it printed as a PDF instead (the "
-                "box under Write each PDF or web page as)."
+                "box under Advanced options)."
             )
         if self._writes_extracted():
             # The text as it was read, even if none of it can be translated.
@@ -1112,6 +1085,27 @@ class TranslateTab:
                     reasons.append(f"{src.name}: already translated; left as it was.")
                     self._set_translate_progress((index + 1) / total)
                     continue
+                lead = f"{src.name}: "
+                if src.is_dir():
+                    # A folder of text files becomes one page, and the page
+                    # goes the way any report saved as a web page goes.
+                    self._set_translate_status(f"Putting {src.name} together…")
+                    try:
+                        together = chatfiles.combine(src, _chat_page(src))
+                    except ValueError as exc:
+                        skipped += 1
+                        reasons.append(str(exc))
+                        self._set_translate_progress((index + 1) / total)
+                        continue
+                    reasons += [
+                        f"{name}, in the folder {src.name}: {why}"
+                        for name, why in together.unread
+                    ]
+                    lead += (
+                        f"{len(together.files)} text file(s) put together as "
+                        f"{together.page.name}. "
+                    )
+                    src = together.page
                 is_page = webpage.is_webpage(src)
                 if self._writes_side_by_side(src):
                     wrote, summary = (
@@ -1121,7 +1115,7 @@ class TranslateTab:
                         extracted_count += 1
                     if wrote:
                         translated_count += 1
-                    found.append(f"{src.name}: {summary}")
+                    found.append(f"{lead}{summary}")
                     self._set_translate_progress((index + 1) / total)
                     continue
                 # Get the foreign text: read text files and web pages directly,
@@ -1409,9 +1403,18 @@ def _folder_of(src: Path) -> Path:
 
     Beside the original and named after it. A batch of reports then leaves
     one folder for each beside them, where it used to leave four files or
-    more, and each folder can be handed on as it is.
+    more, and each folder can be handed on as it is. A page that is in such
+    a folder of its own already (the page a folder of text files was put
+    together as) is translated where it is.
     """
+    if src.parent.name == f"{src.stem} translation":
+        return src.parent
     return src.with_name(f"{src.stem} translation")
+
+
+def _chat_page(folder: Path) -> Path:
+    """The page the text files of ``folder`` are put together as."""
+    return folder.with_name(f"{folder.name} translation") / f"{folder.name}.html"
 
 
 def _write(path: Path, text: str) -> None:

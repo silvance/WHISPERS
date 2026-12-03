@@ -555,3 +555,31 @@ def test_a_search_shows_them_against_the_first_profile_or_a_chosen_one(app):
         compare_questioned_to_profile(measured, near, questioned_model=model), None
     )
     assert page._against_row.winfo_manager() == ""
+
+
+def test_what_is_seldom_needed_is_under_advanced_options_on_every_page(app):
+    """One name for it on every page that has any, and shut to start with."""
+    pages = [app.transcribe, app.speaker_compare]
+    pages += [page for page in (getattr(app, "live", None),) if page is not None]
+    pages += [page for page in (getattr(app, "translate", None),) if page is not None]
+    for page in pages:
+        assert page._advanced.title == "Advanced options", type(page).__name__
+        assert page._advanced.expanded is False, type(page).__name__
+
+    def buttons_under(widget):
+        found = []
+        for child in widget.winfo_children():
+            try:
+                found.append(str(child.cget("text")))
+            except (tk.TclError, AttributeError):
+                pass
+            found += buttons_under(child)
+        return found
+
+    # A model from a folder, and the values a comparison is read against,
+    # are for the few who need them.
+    assert "Use a model folder…" in buttons_under(app.transcribe._advanced.body)
+    assert "Thresholds…" in buttons_under(app.speaker_compare._advanced.body)
+    everything = buttons_under(app.root)
+    assert everything.count("Use a model folder…") == 1
+    assert everything.count("Thresholds…") == 1

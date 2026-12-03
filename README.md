@@ -467,8 +467,10 @@ keep up on CPU — a big model will fall behind.
 - **Stream URL** — anything ffmpeg can read: an `rtmp://` / `udp://` / `http://`
   URL, or a file. For a GoPro, point it at your local RTMP server
   (e.g. `rtmp://localhost/live/stream`). Tick **Wait for an incoming connection**
-  only if this PC itself should listen for the stream (ffmpeg `-listen`).
-- **Chunk length** — shorter feels more live but is choppier at the boundaries;
+  (under *Advanced options*) only if this PC itself should listen for the
+  stream (ffmpeg `-listen`).
+- **Chunk length** (under *Advanced options*, with the model and **Skip
+  silence**) — shorter feels more live but is choppier at the boundaries;
   longer is smoother but lags more. 8 seconds is a good start.
 - **Save to file** — appends the transcript to a `.txt` as it comes in, so a
   session is captured even if the app is closed.
@@ -607,6 +609,13 @@ beside the page):
 - The copy needs no browser to make and no script to read. It is written in
   UTF-8 with a byte-order mark, which outranks whatever character set the
   page names for itself.
+
+**A folder of chat text files becomes one page.** Where the text files of an
+extraction's conversations (`chat-1.txt`, `chat-2.txt`, ...) are all there
+is, the folder is added as one entry. Its text files are put together as one
+web page, each under a box that names the file and gives its SHA-256, its
+lines as they are in it; that page is then translated like any report saved
+as a web page, with a list of the conversations at the top.
 
 On request the page is written as a side-by-side PDF instead: the browser
 already on the machine (Microsoft Edge, then Google Chrome) prints it without

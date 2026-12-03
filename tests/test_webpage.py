@@ -61,6 +61,13 @@ def test_a_page_is_read_in_the_character_set_it_names(tmp_path):
         + b"</p></body></html>"
     )
     assert webpage.page_text(page) == "明天见"
+    # The mark a UTF-8 file can start with is not a passage of the page.
+    page.write_bytes(
+        b"\xef\xbb\xbf<html><head><meta charset='utf-8'></head>"
+        + "<body><p>明天见</p></body></html>".encode("utf-8")
+    )
+    assert webpage.page_text(page) == "明天见"
+    assert webpage.decoded(page.read_bytes()).startswith("<html>")
     # One that names none is taken as UTF-8, and a wrong byte does not stop it.
     page.write_bytes("<p>明天见</p>".encode("utf-8") + b"<p>\xff ok</p>")
     assert webpage.page_text(page).splitlines()[0] == "明天见"

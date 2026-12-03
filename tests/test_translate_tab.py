@@ -76,6 +76,11 @@ def page(tmp_path, monkeypatch):
             "Chinese": "zh",
         }
         tab.translate_from_var.set(translate_tab.AUTO_DETECT_LABEL)
+        # Every copy a test can look for; a new copy of WHISPERS writes fewer
+        # (see test_a_new_copy_writes_the_translation_and_little_else).
+        assert not tab.word_copy_var.get() and not tab.extracted_text_var.get()
+        tab.word_copy_var.set(True)
+        tab.extracted_text_var.set(True)
         yield tab, root, tmp_path, translate_tab
     finally:
         root.destroy()
@@ -716,6 +721,110 @@ def test_a_web_page_can_be_written_as_a_reading_copy(page):
     assert tab.translate_status_var.get().startswith("Done: translated 1")
 
 
+def test_a_folder_of_chat_text_files_is_translated_as_one_page(page, monkeypatch):
+    tab, root, tmp_path, module = page
+    _stand_in_web_translation(module, monkeypatch)
+    folder = tmp_path / "chats"
+    folder.mkdir()
+    (folder / "chat-1.txt").write_text(
+        "Participants: 20481375 Karim Haddad, owner_01\n\n"
+        "From: 20481375 Karim Haddad\nمرحبا\n",
+        encoding="utf-8",
+    )
+    (folder / "chat-2.txt").write_text(
+        "From: hans_b Hans Brandt\nOK, see you there.\n", encoding="utf-8"
+    )
+    (folder / "chat-3.txt").write_bytes("старая кодировка".encode("cp1251"))
+    before = sorted(p.name for p in folder.iterdir())
+    # The folder is one entry, and what it would write is known beforehand.
+    tab._add_translate_paths([folder])
+    assert tab.translate_files_var.get() == "1 file(s): chats (folder)"
+    assert {p.name for p in tab._outputs_of(folder)} == {
+        "chats.html",
+        "chats.ocr.txt",
+        "chats.en.docx",
+        "chats.en.html",
+        "pictures",
+        "chats.en.txt",
+        "chats.en.conversations.xlsx",
+    }
+    tab._translate_files_worker([folder], set())
+    _settle(root)
+    # Everything is in one folder beside the one that was added, which is
+    # itself as it was.
+    out = tmp_path / "chats translation"
+    assert sorted(p.name for p in out.iterdir()) == [
+        "chats.en.conversations.xlsx",
+        "chats.en.docx",
+        "chats.en.html",
+        "chats.en.txt",
+        "chats.html",
+        "chats.ocr.txt",
+    ]
+    assert sorted(p.name for p in folder.iterdir()) == before
+    together = (out / "chats.html").read_text(encoding="utf-8-sig")
+    assert "<div><b>File:</b> chat-2.txt</div>" in together
+    copy = (out / "chats.en.html").read_text(encoding="utf-8-sig")
+    assert '<span class="whispers-n">1</span>&lt;ar: مرحبا&gt;</span></div>' in copy
+    assert "Conversations (2)" in copy and "<td>chat-1.txt</td>" in copy
+    assert _output(tab) == (
+        "Found:\n\nchats: 2 text file(s) put together as chats.html. 1 "
+        "foreign-language passage(s) in 1 of 2 conversation(s). Translated 1 of "
+        'Arabic. Written to chats.en.html, in the folder "chats translation". It '
+        "starts with a list of its 2 conversations, which is also in "
+        "chats.en.conversations.xlsx.\n\nSkipped:\n\nchat-3.txt, in the folder "
+        "chats: chat-3.txt is not saved as UTF-8 text, so its characters cannot "
+        "be read reliably (it may be in an older Cyrillic, Arabic or Chinese "
+        "encoding). Open it in Notepad, choose Save As with the encoding set to "
+        "UTF-8, and add it again."
+    )
+    # A folder with no text file in it is passed over, and says so.
+    empty = tmp_path / "pictures only"
+    empty.mkdir()
+    tab._translate_files_worker([empty], set())
+    _settle(root)
+    assert _output(tab) == (
+        'Skipped:\n\nThe folder "pictures only" has no text file (.txt) that '
+        "can be read."
+    )
+    assert not (tmp_path / "pictures only translation").exists()
+
+
+def test_a_new_copy_writes_the_translation_and_little_else(page, monkeypatch):
+    """What is ticked as WHISPERS arrives, and where the rest is kept."""
+    tab, root, tmp_path, module = page
+    tab.apply_settings({})
+    assert tab.get_settings() == {
+        "keep_original": False,
+        "pdf_output": module.SIDE_BY_SIDE,
+        "read_pictures": False,
+        "word_copy": False,
+        "text_listing": True,
+        "extracted_text": False,
+        "list_conversations": True,
+        "split_conversations": False,
+        "web_as_pdf": False,
+        "web_without_sources": True,
+    }
+    # The rest is out of the way until it is asked for.
+    assert tab._advanced.expanded is False
+    assert not tab._advanced.body.winfo_ismapped()
+    tab._advanced.toggle()
+    _settle(root)
+    assert tab._advanced.body.winfo_ismapped()
+    # A web page then leaves its copy, its listing and its list: no more.
+    _stand_in_web_translation(module, monkeypatch)
+    src = tmp_path / "chat.html"
+    src.write_text(WEB_PAGE, encoding="utf-8")
+    tab._translate_files_worker([src], set())
+    _settle(root)
+    assert sorted(p.name for p in (tmp_path / "chat translation").iterdir()) == [
+        "chat.en.conversations.xlsx",
+        "chat.en.html",
+        "chat.en.txt",
+    ]
+
+
 def test_settings_are_remembered(page):
     tab, _, _, module = page
     tab.apply_settings(
@@ -751,8 +860,10 @@ def test_settings_are_remembered(page):
     assert tab.get_settings()["read_pictures"] is False
     assert tab.get_settings()["list_conversations"] is True
     assert tab.get_settings()["split_conversations"] is False
-    for copy in ("word_copy", "text_listing", "extracted_text"):
-        assert tab.get_settings()[copy] is True
+    # Of the extra copies, only the listing is written unless asked for.
+    assert tab.get_settings()["text_listing"] is True
+    assert tab.get_settings()["word_copy"] is False
+    assert tab.get_settings()["extracted_text"] is False
 
 
 def test_time_left_reads_in_words(page):
