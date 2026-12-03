@@ -40,6 +40,12 @@ _SYNC_INTERVAL_MS = 150
 # changed can wire up the widgets that appeared since it was built.
 _WHEEL_REBINDERS: "Dict[str, Callable[[], None]]" = {}
 
+# How far one notch of a mouse wheel moves a page, in pixels. A notch is 120
+# of what Windows reports; a trackpad reports a few at a time, many times a
+# second, and moves the page in proportion.
+_WHEEL_NOTCH = 100
+_WHEEL_DELTA = 120.0
+
 
 def wrap_to(container: tk.Misc, label: ttk.Label, *, slack: int = 0) -> None:
     """Wrap ``label`` to ``container``'s width as it changes.
@@ -195,35 +201,89 @@ def scrollable_body(parent: tk.Misc) -> "tuple[tk.Canvas, ttk.Frame]":
 
 
 def bind_wheel(canvas: tk.Canvas, root_widget: tk.Misc) -> None:
-    """Make the mouse wheel scroll ``canvas`` while over its content.
+    """Make the mouse wheel scroll ``canvas`` wherever the pointer is on it.
 
-    Bound recursively to every widget except ``tk.Text`` (and its ``ScrolledText``
-    subclass), which keep their own native scrolling so the transcript/status
-    panes don't fight the page scroll.
+    Three things used to make a page hard to move:
 
-    Re-applied whenever the page's content changes, so widgets built later scroll
-    too; each widget is bound once, otherwise every pass would add another
-    handler and the wheel would accelerate.
+    - Over a text box the wheel did nothing unless the box itself had more
+      to show, and two of them fill the Translate page. Now a box that can
+      go no further in the wheel's direction hands the wheel to the page.
+    - Each event moved the page one fixed step whatever it reported. A
+      trackpad reports many small movements, so the page flew. Now the page
+      moves in proportion to what is reported, and what is too small to
+      move it by a whole pixel is kept for the next event.
+    - Over a drop-down list the wheel also changed what was chosen, so
+      scrolling past **From** changed the language. Now the wheel over
+      anything that does not scroll moves the page and does nothing else.
+
+    Re-applied whenever the page's content changes, so widgets built later
+    scroll too; each widget is bound once, otherwise every pass would add
+    another handler and the wheel would accelerate.
     """
 
     bound: "set[str]" = set()
+    # The part of a pixel reported and not yet moved.
+    owed = 0.0
 
-    def _on_wheel(event: "tk.Event[tk.Misc]") -> None:
-        if getattr(event, "num", None) == 4:
-            canvas.yview_scroll(-1, "units")
-        elif getattr(event, "num", None) == 5:
-            canvas.yview_scroll(1, "units")
-        else:
-            canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+    def _pixels(event: "tk.Event[tk.Misc]") -> float:
+        """How far down the page ``event`` asks to go; up is negative."""
+        number = getattr(event, "num", None)
+        if number == 4:  # X11: one notch up
+            return -float(_WHEEL_NOTCH)
+        if number == 5:
+            return float(_WHEEL_NOTCH)
+        return -float(event.delta) / _WHEEL_DELTA * _WHEEL_NOTCH
+
+    def _move(pixels: float) -> None:
+        nonlocal owed
+        if (pixels > 0) != (owed > 0):
+            owed = 0.0
+        owed += pixels
+        whole = int(owed)
+        if not whole:
+            return
+        owed -= whole
+        region = str(canvas.cget("scrollregion")).split()
+        height = float(region[3]) if len(region) == 4 else 0.0
+        limit = max(0.0, height - canvas.winfo_height())
+        if height <= 0:
+            return
+        target = min(max(0.0, canvas.canvasy(0) + whole), limit)
+        canvas.yview_moveto(target / height)
+
+    def _on_wheel(event: "tk.Event[tk.Misc]") -> str:
+        try:
+            _move(_pixels(event))
+        except tk.TclError:  # the page is going away
+            pass
+        # Nothing else is to happen: not a drop-down list changing its choice.
+        return "break"
+
+    def _on_wheel_inside(event: "tk.Event[tk.Misc]") -> Optional[str]:
+        """Over something that scrolls itself: its turn first, then the page's."""
+        pixels = _pixels(event)
+        try:
+            first, last = event.widget.yview()  # type: ignore[attr-defined]
+        except (tk.TclError, AttributeError, TypeError, ValueError):
+            return _on_wheel(event)
+        if (pixels < 0 and first > 0.0) or (pixels > 0 and last < 1.0):
+            return None
+        return _on_wheel(event)
 
     def _bind(widget: tk.Misc) -> None:
-        name = str(widget)
+        # Its own name in Tk: a ScrolledText gives the name of the frame it
+        # is in when asked for a string, and would pass for bound already.
+        name = str(getattr(widget, "_w", widget))
         if name not in bound:
             bound.add(name)
-            if not isinstance(widget, tk.Text):
-                widget.bind("<MouseWheel>", _on_wheel, add="+")  # Windows / macOS
-                widget.bind("<Button-4>", _on_wheel, add="+")  # Linux scroll up
-                widget.bind("<Button-5>", _on_wheel, add="+")  # Linux scroll down
+            handler: Callable[["tk.Event[tk.Misc]"], Optional[str]] = _on_wheel
+            if widget is not canvas and isinstance(
+                widget, (tk.Text, tk.Listbox, ttk.Treeview)
+            ):
+                handler = _on_wheel_inside
+            widget.bind("<MouseWheel>", handler, add="+")  # Windows / macOS
+            widget.bind("<Button-4>", handler, add="+")  # Linux scroll up
+            widget.bind("<Button-5>", handler, add="+")  # Linux scroll down
         for child in widget.winfo_children():
             _bind(child)
 
