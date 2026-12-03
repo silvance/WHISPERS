@@ -590,9 +590,6 @@ class TranscribeTab:
         self.model_combo.bind(
             "<<ComboboxSelected>>", lambda _e: self._on_model_choice()
         )
-        subtle_button(model_row, "Use a model folder…", self.choose_model_dir).pack(
-            side="left", padx=(SPACE_SM, 0)
-        )
         ttk.Label(body, textvariable=self.model_status_var, style=Style.META).grid(
             row=2, column=1, sticky="w"
         )
@@ -930,6 +927,19 @@ class TranscribeTab:
                 text="The processor runs everything; a graphics card only makes it faster.",
                 style=Style.META,
             ).pack(anchor="w")
+
+        # A model that is not in the list: for the few who are handed one.
+        folder_row = ttk.Frame(hardware.body, style=Style.CARD_INNER)
+        folder_row.pack(fill="x", pady=(SPACE_SM, 0))
+        subtle_button(folder_row, "Use a model folder…", self.choose_model_dir).pack(
+            side="left"
+        )
+        ttk.Label(
+            folder_row,
+            text="Loads a model kept in a folder on this machine, in place of "
+            "one from the Quality list.",
+            style=Style.META,
+        ).pack(side="left", padx=(SPACE_SM, 0))
 
         self._build_speaker_advanced(body)
         self._build_profile_card(body)

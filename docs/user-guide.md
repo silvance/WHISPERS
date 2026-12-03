@@ -171,9 +171,9 @@ Everything most people need is in the **Options** card:
 
   The `.en` models are English only. Non-English audio needs one of the plain
   names (`small`, `medium`, `large-v3`, `turbo`). A note under the box says
-  whether your pick is actually in this build. **Use a model folder…** loads a
-  model kept in a folder on this machine, if your administrator has supplied
-  one.
+  whether your pick is actually in this build. **Use a model folder…**
+  (*Advanced options* → *Processing hardware*) loads a model kept in a folder
+  on this machine, if your administrator has supplied one.
 - **Identify who is speaking** — tick this to label who said what. See the
   next section.
 - **Save a copy to a folder** — where to write the `.txt` (and `.srt`) output.
@@ -804,7 +804,7 @@ The window scores and the conditions are in **Full result text**, **Copy
 result** and exported reports as well (for a search, against the first profile
 in the ranking).
 
-**Thresholds…** shows the exact values in force. They are conservative
+**Thresholds…** (under **Advanced options**) shows the exact values in force. They are conservative
 starting points, not figures calibrated against your recordings, and they are
 recorded in every exported report so a result can always be read against the
 settings that produced it.
@@ -840,15 +840,25 @@ later be read as cleaner than it was.
 arrives.
 
 1. Under **Listen to**, choose **A stream** or **A microphone on this PC**.
-2. For a stream, type its **Stream URL**, or tick **Wait for an incoming
-   connection (this PC hosts the stream)**. **Test connection** checks it
+2. For a stream, type its **Stream URL**. **Test connection** checks it
    before you start. For a microphone, see [A microphone](#a-microphone).
-3. Pick a **Model**. Use a small one (`base.en` or `small.en`) so it keeps
-   up. **Language** works as on the Transcribe page.
-4. **Chunk length (seconds)** trades delay against smoothness: shorter is more
-   live but choppier.
-5. To keep the text as it arrives, tick **Save to file** and **Choose…** where.
-6. Press **Start live transcription**, and **Stop** when you are done.
+3. **Language** works as on the Transcribe page. Leave it on **Auto** for
+   English.
+4. To keep the text as it arrives, tick **Save to file** and **Choose…** where.
+5. Press **Start live transcription**, and **Stop** when you are done.
+
+How it listens is under **Advanced options**, shut until you open it:
+
+- **Model.** A small one (`base.en` or `small.en`) keeps up with speech as
+  it comes. The `.en` models take English only: with **Language** set to
+  anything else, the page will not start with one, opens Advanced options
+  and says so. Choose a model without `.en` in its name.
+- **Chunk length (seconds)** trades delay against smoothness: shorter is more
+  live but choppier.
+- **Skip silence** passes over stretches where nobody speaks.
+- **Wait for an incoming connection (this PC hosts the stream)**: tick it
+  only if the source sends straight to this PC.
+- **Speaker separation method**, in a copy that can separate speakers.
 
 Under the transcript, **Copy** and **Clear** do what they say, and **Open in
 its own window** puts the live transcript on a second screen; it keeps running
@@ -865,8 +875,9 @@ another takes more than a few seconds of each, so:
   file held before the session is kept at the top.
 - When you press **Stop**, the end is checked once more. The status says when
   that is done.
-- Give **People speaking** if you know it, as on the Transcribe page. **Method**
-  is the same choice too.
+- Give **People speaking** if you know it, as on the Transcribe page.
+  **Speaker separation method**, under Advanced options, is the same choice
+  as there.
 - It runs beside the transcription on the same processor. On a slow machine,
   both fall further behind; use the smallest model that is good enough.
 - Someone who has said nothing for more than ten minutes may come back under a

@@ -128,6 +128,85 @@ def test_a_microphone_session_is_recorded_shown_and_recorded_on_stop(page):
     assert str(tab._kind_buttons[0].cget("state")) == "normal"
 
 
+def test_how_it_listens_is_kept_under_advanced_options(page):
+    tab, root, _ = page
+    tab.parent.master.geometry("900x700")
+    _settle(root)
+    # What listening needs is on the page; how it listens is shut away.
+    assert tab._advanced.title == "Advanced options"
+    assert tab._advanced.expanded is False
+    assert not tab._advanced.body.winfo_ismapped()
+    tab._advanced.toggle()
+    _settle(root)
+    assert tab._advanced.body.winfo_ismapped()
+
+    def under_advanced(variable):
+        """Whether the widget ``variable`` belongs to is in the shut part."""
+        inside = str(tab._advanced.body)
+        return [
+            str(widget).startswith(inside)
+            for widget in _walk(tab.parent)
+            if _var_of(widget) == str(variable)
+        ]
+
+    for variable in (tab.model_var, tab.segment_var, tab.vad_var, tab.listen_var):
+        assert under_advanced(variable) == [True], str(variable)
+    for variable in (tab.source_var, tab.language_var, tab.save_var):
+        assert under_advanced(variable) == [False], str(variable)
+    # Waiting for a connection is a stream's, and goes when a microphone is chosen.
+    tab.source_kind_var.set("microphone")
+    tab._show_source_kind()
+    _settle(root)
+    waiting = [w for w in _walk(tab.parent) if _var_of(w) == str(tab.listen_var)]
+    assert not waiting[0].winfo_ismapped()
+
+
+def test_an_english_only_model_is_not_started_on_another_language(page):
+    tab, root, _ = page
+    tab.source_var.set("rtmp://localhost/live/stream")
+    tab.model_var.set("base.en")
+    tab.language_var.set("ar")
+    tab._start()
+    _settle(root)
+    assert FakeLive.made == []
+    assert tab.status_var.get().startswith(
+        "The model base.en takes English only, and Language is set to ar."
+    )
+    # The setting to change is brought into view.
+    assert tab._advanced.expanded is True
+    # English, or a model that takes any language, starts as before.
+    tab.language_var.set("en")
+    tab._start()
+    _settle(root)
+    assert len(FakeLive.made) == 1
+    tab._stop()
+    _settle(root, 0.6)
+    tab.model_var.set("small")
+    tab.language_var.set("ar")
+    tab._start()
+    _settle(root)
+    assert len(FakeLive.made) == 2
+    tab._stop()
+    _settle(root, 0.6)
+
+
+def _walk(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from _walk(child)
+
+
+def _var_of(widget):
+    for option in ("textvariable", "variable"):
+        try:
+            name = str(widget.cget(option))
+        except tk.TclError:
+            continue
+        if name:
+            return name
+    return ""
+
+
 def test_without_a_microphone_nothing_starts(page, monkeypatch):
     from whispers.gui import live_tab
 

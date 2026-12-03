@@ -467,8 +467,10 @@ keep up on CPU — a big model will fall behind.
 - **Stream URL** — anything ffmpeg can read: an `rtmp://` / `udp://` / `http://`
   URL, or a file. For a GoPro, point it at your local RTMP server
   (e.g. `rtmp://localhost/live/stream`). Tick **Wait for an incoming connection**
-  only if this PC itself should listen for the stream (ffmpeg `-listen`).
-- **Chunk length** — shorter feels more live but is choppier at the boundaries;
+  (under *Advanced options*) only if this PC itself should listen for the
+  stream (ffmpeg `-listen`).
+- **Chunk length** (under *Advanced options*, with the model and **Skip
+  silence**) — shorter feels more live but is choppier at the boundaries;
   longer is smoother but lags more. 8 seconds is a good start.
 - **Save to file** — appends the transcript to a `.txt` as it comes in, so a
   session is captured even if the app is closed.

@@ -485,6 +485,18 @@ recording containing that person speaking for more than three seconds.
       action.
 - [ ] Live: Start / Stop / Test connection behave as before, and the transcript
       area fills as text arrives.
+- [ ] Live, as it arrives: the Source card holds only what to listen to, the
+      language and **Save to file**. **Advanced options** below it is shut;
+      opened, it has **Model**, **Chunk length**, **Skip silence** and
+      **Wait for an incoming connection** (which goes when a microphone is
+      chosen).
+- [ ] Live, the wrong model: with the model `base.en` and **Language** set to
+      `ar`, **Start live transcription** does not start: the status line
+      says the model takes English only, and Advanced options opens.
+- [ ] Compare Speakers: the section under the buttons is named **Advanced
+      options**, and **Thresholds…** is inside it. Transcribe: **Use a model
+      folder…** is under Advanced options → Processing hardware, not beside
+      **Quality**.
 - [ ] Translate: the paste box, Extract from image/PDF…, and the file batch all
       still work.
 - [ ] Translate, mixed language: paste a paragraph of English and one of
