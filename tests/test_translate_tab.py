@@ -602,7 +602,7 @@ def test_a_report_saved_as_a_web_page_is_copied_with_its_english_in_it(
     assert "chats.db" not in copy and "<div class='src'>" not in copy
     listing = (folder / "chat.en.txt").read_text(encoding="utf-8")
     assert "File: chat.html\nSHA-256: " in listing
-    assert "Source Info blocks left out: 1 (the files each message" in listing
+    assert "Left out: the Source Info block of 1 message(s) (the files" in listing
     assert "[1] Arabic\n    Original: مرحبا\n    English:  <ar: مرحبا>" in listing
     # The text as it was read: no markup, no styles.
     read = (folder / "chat.ocr.txt").read_text(encoding="utf-8").splitlines()
@@ -611,8 +611,8 @@ def test_a_report_saved_as_a_web_page_is_copied_with_its_english_in_it(
     assert _output(tab) == (
         "Found:\n\nchat.html: 1 foreign-language passage(s) in 1 of 2 "
         "conversation(s). Translated 1 of Arabic. Written to chat.en.html, in the "
-        'folder "chat translation". The Source Info block of 1 message(s) is left '
-        "out of it. It starts with a list of its 2 conversations, which is also "
+        'folder "chat translation". Left out of it: the Source Info block of 1 '
+        "message(s). It starts with a list of its 2 conversations, which is also "
         "in chat.en.conversations.xlsx."
     )
     assert tab.translate_status_var.get().startswith("Done: translated 1, extracted 1")
@@ -631,7 +631,7 @@ def test_a_report_saved_as_a_web_page_is_copied_with_its_english_in_it(
     _settle(root)
     copy = (folder / "chat.en.html").read_text(encoding="utf-8-sig")
     assert "<br>made-up.zip/data/chats.db : 0x1A2B3</div>" in copy
-    assert "left out" not in _output(tab)
+    assert "Left out" not in _output(tab)
 
 
 def test_a_web_page_is_printed_as_a_pdf_when_that_is_asked_for(

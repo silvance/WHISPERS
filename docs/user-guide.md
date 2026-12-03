@@ -1138,15 +1138,16 @@ changed. It holds:
   it in a browser. Every box, bubble and link is the report's own. Under
   each passage in another language is a green box with its number and its
   English. A red box is a language this copy has no pack for. The one
-  thing left out is the Source Info block under each message: see
+  thing left out is the files of the extraction each message and
+  conversation was read from: see
   [Without the Source Info blocks](#without-the-source-info-blocks).
 - A list of the conversations at the top of that page, when the report has
   more than one. Each row leads to its conversation. Above each
   conversation is a line that leads to the one before, the one after, and
   back to the list, and a button in the corner of the window goes back to
   the list from anywhere.
-- `pictures`: a page for each picture that has foreign-language text. See
-  [The pictures of a web page](#the-pictures-of-a-web-page).
+- `pictures`: a page for each picture a message carried that text was read
+  from. See [The pictures of a web page](#the-pictures-of-a-web-page).
 - `Report.en.txt`, `Report.en.docx`, `Report.ocr.txt` and
   `Report.en.conversations.xlsx`: the same extra copies a PDF gets, each
   with its tick box. The passages have the same numbers in all of them.
@@ -1176,6 +1177,16 @@ rest of the report.
   that was read marked on it with its number, and beside it a table of the
   passages as read and in English. Under the table is everything OCR read
   from the picture, English included.
+- **A picture that gave nothing to translate says so**, in a grey line under
+  its thumbnail: no text was read from it, or the text read from it is not
+  in another language (with a link to the picture beside what was read), or
+  it could not be read. No picture a message carried is passed over in
+  silence. "No text was read" under a picture that plainly has text means
+  OCR did not find it: read that picture yourself.
+- Each picture is read twice, prepared in two ways, and the two readings are
+  made one. Read once, a picture of a screen loses its pale grey print and
+  the print on its coloured buttons. A photograph larger than any screen is
+  read once.
 - A picture is known by what the file holds, not by its name: Cellebrite
   names the pictures of some apps `21.pic`.
 - Thumbnails, icons and contact photos are not read. Tick **Read the text in
@@ -1194,25 +1205,29 @@ picture shows it beside what was read so that the two can be compared.
 Under every message Cellebrite writes **Source Info:** and the files of the
 extraction the message was read from, with the place in each: several long
 lines under a message that may be two words. In a conversation of any
-length they are most of the page.
+length they are most of the page. The box a conversation starts with names
+its files the same way, after **Source file:**.
 
-**Leave the Source Info block under each message out of the copy of a web
-page** is ticked to start with. The copy is then written without them:
+**Leave out of the copy of a web page the files of the extraction each
+message and conversation was read from (Source Info, Source file)** is
+ticked to start with. The copy is then written without them:
 
-- The messages follow one another as they do in the app. Nothing else of
-  the report is left out.
-- The top of the copy, the text listing and **Result** say how many blocks
-  were left out.
-- They are left out of the text listing, the Word table and the text as it
-  was read as well, and nothing in them is translated.
+- The messages follow one another as they do in the app, and the box of a
+  conversation goes from **Account** straight to **Body file**. Nothing
+  else of the report is left out.
+- The top of the copy, the text listing and **Result** say how many
+  messages and how many conversations they were left out of.
+- They are left out of the text listing, the Word table, the list of
+  conversations and the text as it was read as well, and nothing in them is
+  translated.
 - **The report itself keeps them.** `Report.html` is not changed. To cite
   where a message was read from, look the message up there.
-- The files named in a conversation's own box (**Source file:**) stay.
-- A block is left out only when it is plainly one: the words **Source
-  Info:** followed by files of the extraction. Anything else is left as it
-  is, so a block set out in a way WHISPERS does not know stays in the copy.
+- They are left out only where they are plainly what they are: the words
+  **Source Info:** under a message, or **Source file:** in a box, followed
+  by files of the extraction. Anything else is left as it is, so a block
+  set out in a way WHISPERS does not know stays in the copy.
 
-Clear the box to have the copy hold every block, as the report does. It has
+Clear the box to have the copy hold all of it, as the report does. It has
 no effect on a web page written as a PDF, which is the page as the browser
 prints it.
 
@@ -1444,9 +1459,9 @@ rules out half the possibilities in one look.
 | A chat export was not split into conversations | Its conversations are found by the **Participants:** line of the box each starts with. A report laid out another way is written as one file; say what its box looks like to whoever maintains WHISPERS. |
 | The PDF has a list of conversations but no bookmarks | **System status** shows whether **PDF bookmarks (pypdf)** is in this copy. If it is, Result says why they could not be added. |
 | A PDF report shows chat bubbles with no message in them | Try **Extract from image/PDF…** on it: the text may be in the file all the same. If it is not, save the report from Cellebrite as HTML and add that file instead. See [A report saved as a web page](#a-report-saved-as-a-web-page). |
-| The copy of a web page still has the Source Info blocks, or some of them | The box **Leave the Source Info block under each message out of the copy of a web page** is cleared, or the report sets its blocks out in a way WHISPERS does not take for one (it leaves in anything it is not sure of). The top of the copy says how many were left out. |
+| The copy of a web page still has the Source Info blocks or the Source file lines, or some of them | The box **Leave out of the copy of a web page the files of the extraction…** is cleared, or the report sets them out in a way WHISPERS does not take for one (it leaves in anything it is not sure of). The top of the copy says how many were left out. |
 | The copy of a web page has no pictures or looks unstyled | It was moved out of the export folder. Put the `<name> translation` folder back beside the page it was made from. |
-| A picture in a web page was not translated | It may be one the page only shows small (a thumbnail with no link to the file): tick **Read the text in every picture, small ones too**. The top of the copy says how many pictures were read and how many could not be. |
+| A picture in a web page was not translated | The grey line under its thumbnail says why: no text was read from it, what was read is not in another language, or it could not be read. A picture with no line under it is one the page only shows small (a thumbnail with no link to the file): tick **Read the text in every picture, small ones too**. OCR misses some print, pale print and print on photographs most of all. |
 | A web page asked for as a PDF came out as a copy of the page | **Result** says why: no browser was found (Microsoft Edge or Google Chrome), or the browser did not print it. A machine's policy can stop a browser printing without a window; whoever looks after the machine can say. |
 | The side-by-side page is sideways | The page is stored that way in the PDF. The passages are still marked where they are; turn the view in your PDF reader. |
 | Every message of a scanned chat starts with the sender's name, oddly translated | On a scanned page the sender's line and the message can be read as one paragraph, and are then translated together. A report exported with its text (not as pictures of pages) keeps them apart. |
