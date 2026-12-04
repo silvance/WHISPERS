@@ -74,6 +74,9 @@ _TOUCHING = 2.0
 _NOT_IN_NAMES = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 # The most fields of the boxes that get a column of their own in the list.
 _MOST_FIELDS = 8
+# Where a box does not give its members, they are looked for in the passages
+# after the one that names them: no more than this many.
+_MOST_MEMBER_PASSAGES = 12
 
 
 @dataclass
@@ -149,7 +152,7 @@ def find(
         found.append(
             Conversation(
                 number=len(found) + 1,
-                title=_title(passage.text, fields),
+                title=_title(passage.text, fields) or _members_after(passage, pages),
                 page=passage.page,
                 top=box[3],
                 box=box,
@@ -170,6 +173,39 @@ def _title(text: str, fields: Dict[str, str]) -> str:
             return value
     match = _MEMBERS.search(text)
     return text[match.end() :].strip() if match else text
+
+
+def _members_after(start: Passage, pages: Sequence[PageText]) -> str:
+    """The members set out under the passage that names them, where the box
+    did not give them.
+
+    A report can write "Participants:" on a line of its own and each member
+    under it, a picture beside each. Where the box is not found, or does not
+    reach that far, the members are the passages that follow on the page, up
+    to the next field of the box or the first message.
+    """
+    page = next((p for p in pages if p.index == start.page), None)
+    if page is None:
+        return ""
+    after = False
+    names: List[str] = []
+    for passage in page.passages:
+        if passage is start:
+            after = True
+            continue
+        if not after:
+            continue
+        text = passage.text.strip()
+        if (
+            passage.who
+            or _FIELD.match(text)
+            or _MEMBERS.search(text)
+            or len(names) >= _MOST_MEMBER_PASSAGES
+        ):
+            break
+        if text:
+            names.append(" ".join(text.split()))
+    return ", ".join(names)
 
 
 # -- The box a conversation starts with ------------------------------------------

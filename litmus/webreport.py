@@ -111,6 +111,9 @@ _INLINE = re.compile(
     r"^(?:\s|</?(?:a|b|code|em|font|i|small|span|strong|tt|u)\b[^<>]*>)*$",
     re.IGNORECASE,
 )
+# The members of a conversation can be set out after the table that names
+# them: they are looked for no further than this many passages on.
+_MOST_MEMBER_LINES = 24
 # Fewer than this many boxes, and the page is not a set of conversations.
 _FEWEST = 2
 # A picture the page only shows (no link leads to it) is read when its
@@ -124,6 +127,8 @@ _TINY_PICTURE = 40
 _PICTURE_MIN_CONFIDENCE = 45.0
 # How much of what a picture says is shown under it in the report.
 _SHOWN_OF_PICTURE = 400
+# How much of who is in a conversation the line above it has room for.
+_LONGEST_IN_BAR = 90
 # The list of conversations starts open up to this many.
 _OPEN_LIST = 60
 # Characters a file name cannot hold on Windows.
@@ -620,6 +625,20 @@ def _conversation(number: int, box: _Box, lines: Sequence[Line]) -> Conversation
             # A value that runs over several lines: the files of a source.
             name, value = out.fields[-1]
             out.fields[-1] = (name, f"{value}\n{text}".strip())
+    if members and not out.members:
+        # The box ended with its members named nowhere in it: a report can
+        # put "Participants:" in one table and the members in the next.
+        # They run on to the next field of the box or the first message.
+        for index in range(box.last + 1, len(lines)):
+            line = lines[index]
+            if (
+                line.who
+                or index - box.named > _MOST_MEMBER_LINES
+                or _FIELD.match(line.text)
+                or _MEMBERS.search(line.text)
+            ):
+                break
+            out.members.append(line.text)
     return out
 
 
@@ -634,10 +653,15 @@ def _is_picture(path: Path) -> bool:
     )
 
 
-def _in_folder(href: str, folder: Path, base: str) -> Optional[Path]:
-    """The file in ``folder`` that ``href`` names, if it names one there.
+def _in_folder(
+    href: str, folder: Path, base: str, within: Optional[Path] = None
+) -> Optional[Path]:
+    """The file that ``href`` names in a page of ``folder``, if it is one
+    that may be opened.
 
     Nothing outside the report's folder is opened, whatever the page says.
+    ``within`` is that folder where it is not the page's own: a page put
+    together from the reports of a folder leads back into that folder.
     """
     href = urljoin(base, href) if base else href
     if not _relative(href):
@@ -649,7 +673,8 @@ def _in_folder(href: str, folder: Path, base: str) -> Optional[Path]:
         target = (folder / name).resolve()
     except (OSError, ValueError):
         return None
-    if folder not in target.parents or not target.is_file():
+    bound = folder if within is None else within
+    if bound not in target.parents or not target.is_file():
         return None
     return target
 
@@ -798,11 +823,22 @@ def _leave_out_sources(page: Page, reader: _Reader) -> None:
             ]
 
 
-def read(path: PathLike, *, without_sources: bool = False) -> Page:
+def read(
+    path: PathLike,
+    *,
+    without_sources: bool = False,
+    pictures_in: Optional[PathLike] = None,
+) -> Page:
     """Read the web page at ``path``: its passages, conversations and pictures.
 
     With ``without_sources``, the Source Info block under each message is
     marked to be left out of everything written from the page.
+
+    Pictures are opened only inside the page's own folder. ``pictures_in``
+    names another folder to keep to instead, for a page that was put
+    together from the reports of that folder (:mod:`litmus.combined`) and
+    is kept beside it. It is for whoever made the page to say, never the
+    page.
     """
     source = Path(path)
     text = decoded(source.read_bytes())
@@ -825,14 +861,15 @@ def read(path: PathLike, *, without_sources: bool = False) -> Page:
             for number, box in enumerate(reader.boxes, 1)
         ]
     folder = source.parent.resolve()
+    bound = Path(pictures_in).resolve() if pictures_in is not None else None
     found: Dict[Path, Picture] = {}
     for mention in reader.mentions:
-        target = _in_folder(mention.href, folder, page.base)
+        target = _in_folder(mention.href, folder, page.base, bound)
         if target is None:
             continue
         if mention.within:
             # A thumbnail of the picture its link leads to: that one is read.
-            whole = _in_folder(mention.within, folder, page.base)
+            whole = _in_folder(mention.within, folder, page.base, bound)
             if whole is not None and whole != target and _is_picture(whole):
                 continue
         picture = found.get(target)
@@ -1323,7 +1360,11 @@ def _bar(translated: Translated, conversation: Conversation) -> str:
     """The line above a conversation: which it is, and the way to the others."""
     count = len(translated.page.conversations)
     number = conversation.number
-    parts = [f"<b>{conversation.label} of {count}</b>"]
+    who = conversation.title
+    if len(who) > _LONGEST_IN_BAR:
+        who = who[:_LONGEST_IN_BAR].rstrip() + "…"
+    name = f"{conversation.label} of {count}" + (f": {who}" if who else "")
+    parts = [f"<b>{html.escape(name)}</b>"]
     if number > 1:
         parts.append(f'<a href="#litmus-c{number - 1}">‹ Previous</a>')
     if number < count:

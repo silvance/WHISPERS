@@ -622,6 +622,17 @@ beside the page):
   UTF-8 with a byte-order mark, which outranks whatever character set the
   page names for itself.
 
+**Conversations exported one at a time become one report.** Where a report
+is exported a conversation at a time (an older extraction can make the
+forensic tool unsteady otherwise), each export is a folder of its own. The
+folder that holds them is added as one entry. Reports saved as web pages are
+put together as one page, each under a line that names its file and gives
+its SHA-256, with every address leading back into the export it came from so
+its pictures and attachments still open (nothing is copied); PDFs are put
+together as one PDF with a bookmark where each begins and a list of the
+pages and SHA-256 of each. The one file is then translated like any report,
+so there is one list of conversations for all of them.
+
 **A folder of chat text files becomes one page.** Where the text files of an
 extraction's conversations (`chat-1.txt`, `chat-2.txt`, ...) are all there
 is, the folder is added as one entry. Its text files are put together as one

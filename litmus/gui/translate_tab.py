@@ -21,7 +21,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from .. import bookmarks, chatfiles, conversations, webpage, webreport
+from .. import bookmarks, combined, conversations, webpage, webreport
 from ..documents import parse, parse_pages, remove_page_furniture
 from ..export import (
     side_by_side_docx,
@@ -249,10 +249,12 @@ class TranslateTab:
         batch_help = (
             'Each file gets a folder beside it, named "<name> translation", '
             "with its translation in it. A report saved as a web page (.html) "
-            "stays in its folder: add the page itself. A folder of text files "
-            "(the chat-1.txt, chat-2.txt of an extraction) is put together and "
-            "translated as one page. A single text file is translated to "
-            "<name>.en.txt next to it."
+            "stays in its folder: add the page itself. Conversations exported "
+            "one at a time, each to a folder of its own: use Add folder… on "
+            "the folder that holds those folders, and they are put together "
+            "and translated as one report (so are an extraction's chat-1.txt, "
+            "chat-2.txt). A single text file is translated to <name>.en.txt "
+            "next to it."
         )
         ttk.Label(
             batch_frame,
@@ -747,7 +749,7 @@ class TranslateTab:
         self._add_translate_paths([Path(raw) for raw in paths if raw])
 
     def _add_translate_folder(self) -> None:
-        """Add a folder of text files, to be translated as one page."""
+        """Add a folder of exports or text files, to be translated as one."""
         chosen = filedialog.askdirectory(parent=active_window(self.root))
         if chosen:
             self._add_translate_paths([Path(chosen)])
@@ -880,9 +882,13 @@ class TranslateTab:
     def _outputs_of(self, src: Path) -> List[Path]:
         """What translating ``src`` would write, as this page is set."""
         if src.is_dir():
-            # The page its text files are put together as, and what that
-            # page then gets as any web page does.
-            return [_chat_page(src)] + self._outputs_of(_chat_page(src))
+            # What is in it is put together as one file, and that file then
+            # gets what any report of its kind does.
+            together = _together(src)
+            if together is None:
+                return []
+            listed = [combined.sources_list(together)] if is_pdf(together) else []
+            return [together] + listed + self._outputs_of(together)
         return _outputs(
             src,
             self._writes_side_by_side(src),
@@ -894,14 +900,17 @@ class TranslateTab:
             printing=self._prints_web_pages(),
         )
 
-    def _web_page(self, src: Path) -> Tuple[bool, str]:
+    def _web_page(self, src: Path, exports: Optional[Path] = None) -> Tuple[bool, str]:
         """Write the web page ``src`` side by side: as a copy with its English
         in it, or, where that was asked for, as a PDF the browser prints.
+
+        ``exports`` is the folder of exports the page was put together from,
+        for a page that was: its pictures are in there, not beside it.
 
         Returns whether anything was translated, and what was found.
         """
         if not (self._wants_side_by_side() and self.web_as_pdf_var.get()):
-            return self._web_report(src)
+            return self._web_report(src, exports)
         if webpage.find_browser() is None:
             why = (
                 "no browser was found to print it as pages (Microsoft Edge or "
@@ -916,17 +925,21 @@ class TranslateTab:
                 why = f"it could not be printed as pages ({friendly_error(exc)})"
             else:
                 return self._side_by_side(printed.pdf, named=src, printed=printed)
-        wrote, summary = self._web_report(src)
+        wrote, summary = self._web_report(src, exports)
         return wrote, f"{summary} It is a copy of the page and not a PDF: {why}."
 
-    def _web_report(self, src: Path) -> Tuple[bool, str]:
+    def _web_report(
+        self, src: Path, exports: Optional[Path] = None
+    ) -> Tuple[bool, str]:
         """Write a copy of the web page ``src`` with its English in it.
 
         Returns whether anything was translated, and what was found.
         """
         self._set_translate_status(f"Reading {src.name}…")
         page = webreport.read(
-            src, without_sources=bool(self.web_without_sources_var.get())
+            src,
+            without_sources=bool(self.web_without_sources_var.get()),
+            pictures_in=exports,
         )
         note = ""
         if page.pictures and self._ocr_available:
@@ -1086,13 +1099,14 @@ class TranslateTab:
                     self._set_translate_progress((index + 1) / total)
                     continue
                 lead = f"{src.name}: "
+                exports: Optional[Path] = None
                 if src.is_dir():
-                    # A folder of text files becomes one page, and the page
-                    # goes the way any report saved as a web page goes.
+                    # What a folder holds becomes one file, and the file goes
+                    # the way any report of its kind goes.
                     self._set_translate_status(f"Putting {src.name} together…")
                     try:
-                        together = chatfiles.combine(src, _chat_page(src))
-                    except ValueError as exc:
+                        kind, together = combined.combine(src, _together_in(src))
+                    except (ValueError, RuntimeError) as exc:
                         skipped += 1
                         reasons.append(str(exc))
                         self._set_translate_progress((index + 1) / total)
@@ -1102,14 +1116,22 @@ class TranslateTab:
                         for name, why in together.unread
                     ]
                     lead += (
-                        f"{len(together.files)} text file(s) put together as "
-                        f"{together.page.name}. "
+                        f"{len(together.files)} {combined.NAMES[kind]} put "
+                        f"together as {together.page.name}"
                     )
+                    if kind == combined.PDFS:
+                        listed = combined.sources_list(together.page).name
+                        lead += f" (which pages are whose is in {listed})"
+                    elif kind == combined.PAGES:
+                        exports = src
+                    lead += ". "
                     src = together.page
                 is_page = webpage.is_webpage(src)
                 if self._writes_side_by_side(src):
                     wrote, summary = (
-                        self._web_page(src) if is_page else self._side_by_side(src)
+                        self._web_page(src, exports)
+                        if is_page
+                        else self._side_by_side(src)
                     )
                     if self._writes_extracted():
                         extracted_count += 1
@@ -1404,17 +1426,26 @@ def _folder_of(src: Path) -> Path:
     Beside the original and named after it. A batch of reports then leaves
     one folder for each beside them, where it used to leave four files or
     more, and each folder can be handed on as it is. A page that is in such
-    a folder of its own already (the page a folder of text files was put
-    together as) is translated where it is.
+    a folder of its own already (the file a folder of exports or text files
+    was put together as) is translated where it is.
     """
     if src.parent.name == f"{src.stem} translation":
         return src.parent
     return src.with_name(f"{src.stem} translation")
 
 
-def _chat_page(folder: Path) -> Path:
-    """The page the text files of ``folder`` are put together as."""
-    return folder.with_name(f"{folder.name} translation") / f"{folder.name}.html"
+def _together_in(folder: Path) -> Path:
+    """Where what ``folder`` holds is put together, less the file's ending."""
+    return folder.with_name(f"{folder.name} translation") / folder.name
+
+
+def _together(folder: Path) -> Optional[Path]:
+    """The file that what ``folder`` holds is put together as, if anything is."""
+    kind = combined.contents(folder).kind
+    if not kind:
+        return None
+    target = _together_in(folder)
+    return target.with_name(target.name + combined.SUFFIXES[kind])
 
 
 def _write(path: Path, text: str) -> None:

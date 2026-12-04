@@ -609,6 +609,16 @@ recording containing that person speaking for more than three seconds.
       foreign-language line, and a list of the files at the top). The text
       files themselves are unchanged. A folder with no `.txt` file is
       reported under Skipped.
+- [ ] Conversations exported one at a time: put two or three export
+      folders (each with its report and what the report shows) in one
+      folder and add that folder with **Add folder…**. For reports saved
+      as web pages, `<folder> translation` holds `<folder>.html` (every
+      report under a grey line with its file and SHA-256; pictures and
+      attachments still open) and `<folder>.en.html` with one list of
+      conversations for all of them, each bar naming the conversation's
+      participants. For PDFs it holds `<folder>.pdf` (a bookmark where
+      each begins), `<folder>.sources.txt` and `<folder>.en.pdf`. The
+      export folders are unchanged.
 - [ ] The Translate page as it arrives: below the Files card there is one
       line, **Advanced options**, and no tick boxes above it. Opened, it
       shows **What is written**, **Reports and chats** and **Pictures**. On

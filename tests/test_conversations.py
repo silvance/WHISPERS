@@ -102,6 +102,49 @@ def test_each_conversation_is_found_with_its_box_and_its_pages(chats_pdf):
     assert conversations.field_names(found) == ["Start Time", "Source"]
 
 
+def test_members_set_out_under_the_line_that_names_them_are_still_read():
+    """A report can write "Participants:" on a line of its own, and each
+    member under it beside a picture. The conversation was known by its
+    number alone, in the list and in its bookmark."""
+    from litmus.passages import PageText, Passage
+
+    def passage(text, top, who=False):
+        return Passage(0, text, (60, top - 12, 400, top), "Latn", who=who)
+
+    page = PageText(
+        index=0,
+        width=612,
+        height=792,
+        text="",
+        passages=[
+            passage("Start Time: 3/2/2023 10:15:22 AM(UTC+0)", 740),
+            passage("Participants:", 720),
+            passage("20481375", 700),
+            passage("山间明月清风", 686),
+            passage("owner_01", 666),
+            passage("Alex Morgan (owner)", 652),
+            passage("Identifier: 0a1b2c3d", 630),
+            passage("From: 20481375 山间明月清风", 600, who=True),
+            passage("See you at nine.", 586),
+            passage("Participants:", 500),
+            passage("hans_b Hans Brandt", 480),
+            passage("From: hans_b Hans Brandt", 450, who=True),
+            passage("Bring the papers.", 436),
+        ],
+    )
+    found = conversations.find([page])
+    assert [c.title for c in found] == [
+        "20481375, 山间明月清风, owner_01, Alex Morgan (owner)",
+        "hans_b Hans Brandt",
+    ]
+    # Nothing a message says is taken for a member: the list stops at the
+    # next field of the box, or at the line that says who a message is from.
+    assert "Identifier" not in found[0].title and "nine" not in found[0].title
+    # Where the line names its members itself, nothing after it is added.
+    page.passages[9] = passage("Participants: karim.h Karim Haddad", 500)
+    assert conversations.find([page])[1].title == "karim.h Karim Haddad"
+
+
 def test_something_a_person_wrote_does_not_start_a_conversation(chats_pdf):
     pages = read_pdf(chats_pdf)
     wrote = [p.text for page in pages for p in page.passages if "usual place" in p.text]
