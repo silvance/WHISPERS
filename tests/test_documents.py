@@ -1,6 +1,6 @@
 """Documents: cleaning extracted text, page furniture, emails, paragraphs, routing."""
 
-from whispers.documents import (
+from litmus.documents import (
     char_script,
     choose_language,
     clean,
@@ -288,7 +288,7 @@ def test_a_subject_a_mail_server_encoded_is_put_back_as_text():
 
 
 def test_what_an_email_says_is_never_taken_for_a_header():
-    from whispers.documents import _technical
+    from litmus.documents import _technical
 
     for line in (
         "client-ip=220.181.12.11;",
@@ -363,7 +363,7 @@ def test_an_email_with_nothing_in_it_does_not_swallow_the_next():
 
 
 def test_each_email_knows_its_page_and_headers_run_across_a_page_break():
-    from whispers.documents import parse_pages
+    from litmus.documents import parse_pages
 
     pages = [
         "Emails (2)\n#: 1\nFrom: Ali <a@example.com>\nTo: John <j@example.com>\n"
@@ -497,7 +497,7 @@ def test_an_email_set_out_as_a_table_with_its_headers_after_its_body():
 
 
 def test_the_name_of_a_field_is_known_without_a_colon():
-    from whispers.documents import is_field_name
+    from litmus.documents import is_field_name
 
     for text in (
         "Subject",
@@ -516,7 +516,7 @@ def test_the_name_of_a_field_is_known_without_a_colon():
 
 def test_headers_and_lists_of_names_are_not_taken_for_a_language():
     """A detector names a language for anything in Latin letters."""
-    from whispers.documents import _reads_as_language
+    from litmus.documents import _reads_as_language
 
     def always_german(text, among=None):
         return [("de", 0.99)]
@@ -641,7 +641,7 @@ def test_a_script_with_no_pack_installed_is_named():
 
 
 def test_text_in_a_script_with_no_language_here_is_named_by_its_script():
-    from whispers.documents import LANGUAGE_NAMES
+    from litmus.documents import LANGUAGE_NAMES
 
     for text, script in (("ሰላም ለዓለም", "ethiopic"), ("სალამი მსოფლიო", "georgian")):
         assert choose_language(
@@ -660,7 +660,7 @@ def test_full_width_latin_letters_are_latin():
 
 
 def test_a_name_in_another_script_inside_english_is_found():
-    from whispers.documents import foreign_runs
+    from litmus.documents import foreign_runs
 
     text = "Transfer the money to 王建国 tomorrow please"
     ((start, end, script),) = foreign_runs(text)
@@ -688,7 +688,7 @@ def _spanish_or_english(text, among=None):
 
 
 def test_a_documents_latin_languages_are_found_from_its_long_passages():
-    from whispers.documents import latin_languages
+    from litmus.documents import latin_languages
 
     long_spanish = (
         "Nos vemos mañana a las nueve en el lugar de siempre, trae el dinero."
@@ -704,7 +704,7 @@ def test_a_documents_latin_languages_are_found_from_its_long_passages():
 
 
 def test_a_few_accented_lines_in_a_long_english_chat_are_enough():
-    from whispers.documents import latin_languages
+    from litmus.documents import latin_languages
 
     chat = ["see you at nine", "bring the documents"] * 20
     chat += ["dónde estás", "nos vemos mañana", "mañana trae el dinero"]
@@ -756,7 +756,7 @@ NEUTRAL = "我在家，你呢？"
 
 
 def test_the_characters_say_whether_chinese_is_simplified_or_traditional():
-    from whispers.documents import han_variant
+    from litmus.documents import han_variant
 
     assert han_variant("会议定于下周三举行，请各部门负责人准时出席。") == "zh"
     assert han_variant("會議定於下週三舉行，請各部門負責人準時出席。") == "zt"

@@ -51,9 +51,9 @@ class InlineThread:
 
 @pytest.fixture
 def page(tmp_path, monkeypatch):
-    from whispers.gui import live_tab
-    from whispers.gui.theme import init_theme
-    from whispers.microphone import Microphone
+    from litmus.gui import live_tab
+    from litmus.gui.theme import init_theme
+    from litmus.microphone import Microphone
 
     FakeLive.made = []
     mics = [
@@ -208,7 +208,7 @@ def _var_of(widget):
 
 
 def test_without_a_microphone_nothing_starts(page, monkeypatch):
-    from whispers.gui import live_tab
+    from litmus.gui import live_tab
 
     tab, root, _ = page
     monkeypatch.setattr(live_tab, "list_microphones", lambda _ffmpeg: [])

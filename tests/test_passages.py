@@ -2,7 +2,7 @@
 
 import pytest
 
-from whispers.passages import _segments, group, ocr_passages
+from litmus.passages import _segments, group, ocr_passages
 
 
 def _line(text, x, y, size=8.0, step=None, rtl=False):
@@ -108,14 +108,14 @@ PORTRAIT = (0.0, 0.0, 612.0, 792.0)
 
 
 def test_a_box_is_measured_from_the_corner_of_what_is_shown():
-    from whispers.passages import shown
+    from litmus.passages import shown
 
     # A page whose own coordinates start at (40, 60).
     assert shown((140, 160, 240, 172), (40, 60, 652, 852), 0) == (100, 100, 200, 112)
 
 
 def test_a_box_follows_the_page_when_it_is_turned_for_showing():
-    from whispers.passages import shown
+    from litmus.passages import shown
 
     box = (100.0, 700.0, 300.0, 712.0)  # near the top left of an upright page
     # Turned a quarter clockwise, the top left goes to the top right.
@@ -126,7 +126,7 @@ def test_a_box_follows_the_page_when_it_is_turned_for_showing():
 
 
 def test_text_set_sideways_is_read_along_its_lines():
-    from whispers.passages import _text_turn, _turned
+    from litmus.passages import _text_turn, _turned
 
     across = _line("meet at nine", 100, 700)
     assert _text_turn(across) == 0
@@ -166,7 +166,7 @@ def test_a_picture_cut_out_of_a_page_keeps_its_place_on_it():
 
 def _cell(text, left, top, size=8.0, right=None):
     """A line of a table: its text, where it starts (or ends) and how high it is."""
-    from whispers.passages import _Segment
+    from litmus.passages import _Segment
 
     width = len(text) * size * 0.5
     if right is not None:
@@ -204,7 +204,7 @@ def _record_page():
 
 
 def test_a_table_of_field_names_and_values_is_read_as_name_and_value_lines():
-    from whispers.passages import _Table
+    from litmus.passages import _Table
 
     table = _Table()
     page = _record_page()
@@ -237,7 +237,7 @@ def test_a_table_of_field_names_and_values_is_read_as_name_and_value_lines():
 def test_the_values_of_one_row_are_not_joined_to_the_next_rows():
     """Set one under another, aligned and in the same script, a report's
     values looked like the lines of one paragraph."""
-    from whispers.passages import _Table
+    from litmus.passages import _Table
 
     page = _record_page()
     stacked = [p.text for p in group(page, page=0) if "Karim" in p.text]
@@ -254,7 +254,7 @@ def test_the_values_of_one_row_are_not_joined_to_the_next_rows():
 
 
 def test_a_page_of_ordinary_text_is_not_taken_for_a_table():
-    from whispers.passages import _Table
+    from litmus.passages import _Table
 
     page = [
         _cell("Subject", 72, 700),

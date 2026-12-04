@@ -2,7 +2,7 @@
 
 import re
 
-from whispers.conditions import Side, compare, side
+from litmus.conditions import Side, compare, side
 
 
 def _piece(**values):

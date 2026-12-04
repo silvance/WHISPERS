@@ -1,4 +1,4 @@
-"""Draw the WHISPERS icon and write it as whispers/gui/whispers.ico.
+"""Draw the LITMUS icon and write it as litmus/gui/litmus.ico.
 
 The icon is five bars of a sound level on a dark square: what the program
 works on, drawn in the two colours of its window. It is kept in the
@@ -22,7 +22,7 @@ GROUND = (28, 33, 40, 255)
 BAR = (76, 141, 255, 255)
 # How tall each bar is, as a share of the tallest.
 LEVELS = (0.38, 0.68, 1.0, 0.62, 0.32)
-ICON = Path(__file__).resolve().parent.parent / "whispers" / "gui" / "whispers.ico"
+ICON = Path(__file__).resolve().parent.parent / "litmus" / "gui" / "litmus.ico"
 
 
 def draw(size: int) -> Image.Image:

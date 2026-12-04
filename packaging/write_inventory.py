@@ -2,15 +2,15 @@
 
 Run after PyInstaller, against the output directory::
 
-    python packaging/write_inventory.py dist/WHISPERS [--no-links]
+    python packaging/write_inventory.py dist/LITMUS [--no-links]
 
-Writes ``bundle-inventory.json`` beside the executable. ``WHISPERS --verify``
+Writes ``bundle-inventory.json`` beside the executable. ``LITMUS --verify``
 reads it back on the deployment machine and reports which files are missing,
 truncated or altered - the difference between broken software and a copy that
 did not survive the journey to an air-gapped machine.
 
 With ``--no-links``, every link in the bundle is first replaced by the file
-it points to (see :func:`whispers.bundle_check.replace_links`). The Windows
+it points to (see :func:`litmus.bundle_check.replace_links`). The Windows
 build asks for that: neither a zip archive nor Setup carries a link.
 """
 
@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from whispers.bundle_check import (  # noqa: E402
+from litmus.bundle_check import (  # noqa: E402
     INVENTORY_NAME,
     build_inventory,
     replace_links,

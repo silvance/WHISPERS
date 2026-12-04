@@ -3,7 +3,7 @@
 import zipfile
 from xml.etree import ElementTree
 
-from whispers.xlsx import write_sheet
+from litmus.xlsx import write_sheet
 
 MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 

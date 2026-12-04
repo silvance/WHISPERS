@@ -3,8 +3,8 @@ import os
 
 import pytest
 
-from whispers import ocr
-from whispers.ocr import (
+from litmus import ocr
+from litmus.ocr import (
     extract_text,
     is_image,
     is_ocr_file,

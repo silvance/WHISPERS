@@ -23,8 +23,8 @@ def page():
     from tkinter import ttk
     from tkinter.scrolledtext import ScrolledText
 
-    from whispers.gui.theme import init_theme
-    from whispers.gui.widgets import bind_wheel, scrollable_body
+    from litmus.gui.theme import init_theme
+    from litmus.gui.widgets import bind_wheel, scrollable_body
 
     root = tk.Tk()
     root.geometry("600x400+0+0")

@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from whispers import app, bundle_check
-from whispers.bundle_check import (
+from litmus import app, bundle_check
+from litmus.bundle_check import (
     INVENTORY_NAME,
     build_inventory,
     load_inventory,
@@ -13,9 +13,9 @@ from whispers.bundle_check import (
 
 def _bundle(tmp_path):
     """A stand-in for a built one-dir bundle: an executable and its libraries."""
-    root = tmp_path / "whispers"
+    root = tmp_path / "litmus"
     (root / "_internal").mkdir(parents=True)
-    (root / "WHISPERS.exe").write_bytes(b"MZ" + b"\x00" * 60)
+    (root / "LITMUS.exe").write_bytes(b"MZ" + b"\x00" * 60)
     (root / "_internal" / "_socket.pyd").write_bytes(b"socket-extension")
     (root / "_internal" / "python311.dll").write_bytes(b"python-runtime")
     (root / "_internal" / "tcl8.6").mkdir()
@@ -38,7 +38,7 @@ def test_inventory_covers_every_file_but_itself(tmp_path):
     inventory = build_inventory(root)
     paths = {entry["path"] for entry in inventory["files"]}
     assert paths == {
-        "WHISPERS.exe",
+        "LITMUS.exe",
         "_internal/_socket.pyd",
         "_internal/python311.dll",
         "_internal/tcl8.6/init.tcl",
@@ -183,7 +183,7 @@ def _link(target, link, folder=False):
 
 
 def test_links_in_a_bundle_are_replaced_by_the_files_they_point_to(tmp_path):
-    from whispers.bundle_check import replace_links
+    from litmus.bundle_check import replace_links
 
     # A model cache as it is fetched where links are allowed: the data once,
     # and each file of a snapshot a link to it.
@@ -207,7 +207,7 @@ def test_links_in_a_bundle_are_replaced_by_the_files_they_point_to(tmp_path):
 
 
 def test_a_linked_folder_becomes_a_copy_and_links_inside_it_go_too(tmp_path):
-    from whispers.bundle_check import replace_links
+    from litmus.bundle_check import replace_links
 
     real = tmp_path / "outside" / "data"
     real.mkdir(parents=True)
@@ -224,7 +224,7 @@ def test_a_linked_folder_becomes_a_copy_and_links_inside_it_go_too(tmp_path):
 
 
 def test_a_link_to_nothing_or_to_its_own_folder_is_left(tmp_path):
-    from whispers.bundle_check import replace_links
+    from litmus.bundle_check import replace_links
 
     bundle = tmp_path / "bundle"
     (bundle / "inner").mkdir(parents=True)
@@ -265,7 +265,7 @@ def test_the_windows_build_records_a_bundle_without_links():
         encoding="utf-8"
     )
     assert (
-        "write_inventory.py dist/WHISPERS "
+        "write_inventory.py dist/LITMUS "
         "${{ runner.os == 'Windows' && '--no-links' || '' }}"
     ) in workflow
     # And the cache the links came from is made of files where it is fetched.

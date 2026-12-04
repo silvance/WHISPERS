@@ -5,7 +5,7 @@ import hashlib
 
 import pytest
 
-from whispers import chatfiles, webreport
+from litmus import chatfiles, webreport
 
 CHINESE = "明天早上九点在车站见面，不要迟到。"
 GERMAN = "Das Wetter soll am Samstag gut werden, wir treffen uns um acht."
@@ -157,7 +157,7 @@ def test_the_translated_copy_lists_the_files_and_leads_to_each(tmp_path):
     assert "<th>File</th><th>Start Time</th>" in text
     assert "<td>chat-10.txt</td>" in text
     assert f"&lt;zh: {CHINESE}&gt;" in text
-    assert 'id="whispers-c3"' in text
+    assert 'id="litmus-c3"' in text
 
 
 def test_a_folder_with_nothing_to_read_is_said_to_have_nothing(tmp_path):

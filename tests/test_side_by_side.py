@@ -5,8 +5,8 @@ import importlib.util
 import pytest
 from conftest import FRENCH, SPANISH, detect_test_languages
 
-from whispers.passages import read_pdf
-from whispers.side_by_side import (
+from litmus.passages import read_pdf
+from litmus.side_by_side import (
     _latin,
     page_list,
     render_text,
@@ -16,7 +16,7 @@ from whispers.side_by_side import (
 )
 
 NAMES = {"es": "Spanish", "fr": "French"}
-SOFTWARE = [("WHISPERS", "test build"), ("Language pack es to English", "1.0")]
+SOFTWARE = [("LITMUS", "test build"), ("Language pack es to English", "1.0")]
 
 
 class Fake:
@@ -74,7 +74,7 @@ def test_the_listing_gives_each_passage_with_where_it_is(report_pdf):
     assert f"SHA-256: {sha256_of(report_pdf)}" in text
     assert "Spanish: 1 passage(s) translated, on page(s) 1" in text
     assert "French: 1 passage(s) NOT translated (no language pack in this copy)" in text
-    assert "WHISPERS: test build" in text
+    assert "LITMUS: test build" in text
     assert f"──────── Page 1 ────────\n\n[1] Spanish\n    Original: {SPANISH}" in text
     assert "    English:  [es] the convoy left at six" in text
     assert f"[1] French: not translated (no language pack)\n    Original: {FRENCH}" in (
@@ -121,7 +121,7 @@ def test_pages_drawn_a_few_at_a_time_come_out_the_same_and_in_order(
 ):
     """A long report is drawn in batches: finishing its pages one by one in
     one document took four times as long for twice the pages."""
-    from whispers import side_by_side
+    from litmus import side_by_side
 
     triage = _triage(report_pdf)
     together = _page_texts(write_pdf(triage, tmp_path / "together.en.pdf"))
@@ -136,7 +136,7 @@ def test_pages_of_different_sizes_each_keep_their_own(tmp_path):
     pytest.importorskip("pypdfium2")
     import pypdfium2 as pdfium
 
-    from whispers.side_by_side import _Pdf
+    from litmus.side_by_side import _Pdf
 
     pdf = _Pdf()
     for size, text in (
@@ -167,7 +167,7 @@ def test_pages_of_different_sizes_each_keep_their_own(tmp_path):
 
 
 def test_writing_the_pdf_says_how_far_it_is_and_can_be_stopped(report_pdf, tmp_path):
-    from whispers.transcription import CancelledError
+    from litmus.transcription import CancelledError
 
     said = []
     out = write_pdf(
@@ -210,7 +210,7 @@ def test_a_page_shown_again_for_english_that_runs_on(report_pdf, tmp_path):
 def test_the_word_copy_is_a_table_of_passages(report_pdf, tmp_path):
     import docx
 
-    from whispers.export import side_by_side_docx
+    from litmus.export import side_by_side_docx
 
     said = []
     out = side_by_side_docx(
@@ -248,7 +248,7 @@ def test_passages_are_marked_where_a_turned_page_shows_them(report_pdf, tmp_path
     """A wide table set sideways: shown turned, read along its lines."""
     import pypdfium2 as pdfium
 
-    from whispers.passages import shown
+    from litmus.passages import shown
 
     _, upright = _first_page(report_pdf)
     pdf = pdfium.PdfDocument(str(report_pdf))
@@ -270,7 +270,7 @@ def test_a_landscape_page_stored_as_a_turned_portrait_one(tmp_path):
     """How report generators often store a landscape page: the content turned
     in the page's own coordinates, and the page turned back for showing."""
     pytest.importorskip("pypdfium2")
-    from whispers.side_by_side import _Pdf
+    from litmus.side_by_side import _Pdf
 
     pdf = _Pdf()
     page = pdf.doc.new_page(612, 792)
@@ -387,7 +387,7 @@ def test_a_picture_inside_a_group_is_found_where_it_is_drawn(report_pdf, tmp_pat
 
 
 def test_pictures_are_read_when_asked(report_pdf, tmp_path, monkeypatch):
-    from whispers import ocr
+    from litmus import ocr
 
     path = _with_pictures(report_pdf, tmp_path)
     seen = []
@@ -414,7 +414,7 @@ def test_a_large_picture_is_read_without_being_asked_for(
 ):
     """A report that shows each message as a picture of it has all the
     message says in the picture: left unread, nothing of it was translated."""
-    from whispers import ocr
+    from litmus import ocr
 
     seen = []
 
@@ -440,7 +440,7 @@ def test_a_large_picture_is_read_without_being_asked_for(
 def test_every_product_says_what_it_cannot_see(report_pdf, tmp_path):
     import pypdfium2 as pdfium
 
-    from whispers.side_by_side import LIMITS
+    from litmus.side_by_side import LIMITS
 
     triage = _triage(report_pdf)
     assert LIMITS in render_text(triage)
@@ -452,7 +452,7 @@ def test_every_product_says_what_it_cannot_see(report_pdf, tmp_path):
 
 
 def test_a_line_that_only_says_who_is_not_translated(tmp_path):
-    from whispers.passages import PageText, Passage
+    from litmus.passages import PageText, Passage
 
     source = tmp_path / "chat.pdf"
     source.write_bytes(b"%PDF-1.4 stand-in")

@@ -1,6 +1,6 @@
-# WHISPERS
+# LITMUS
 
-WHISPERS is an offline desktop application for investigative triage of
+LITMUS is an offline desktop application for investigative triage of
 foreign-language material and of recordings. It translates forensic reports,
 chat exports, emails and scanned documents into English, showing which
 passages need a linguist. It also transcribes recordings, works out who spoke
@@ -9,9 +9,10 @@ air-gapped Windows and Linux machines: nothing it does reaches the network. A
 machine translation is for triage and never a certified translation, and a
 voice comparison is a lead for an analyst to review - never an identification.
 
-**WHISPERS: Workstation for Human-language Intelligence: Screening, Processing, Exploitation, Reporting & Speech.** [`docs/name.md`](docs/name.md) says why each
-word is there. It began as a transcription tool; most of its use is now
-translation, and the name and this account lead with what it is used for.
+**LITMUS: Language Intelligence Triage: Multilingual Understanding & Screening.** A litmus test is a quick
+indicator and not proof, and that is what the tool gives: which material
+needs a linguist, which voice is worth a review. [`docs/name.md`](docs/name.md)
+says why each word is there.
 
 > **Using it rather than building it?** [`docs/user-guide.md`](docs/user-guide.md)
 > is the guide for operators: what each page is for, in the order you would work
@@ -23,34 +24,41 @@ models through [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
 (CTranslate2). Speaker separation uses NVIDIA's Nemotron 3 Diarization,
 pyannote.audio or sherpa-onnx; translation uses Argos Translate,
 and OCR Tesseract. Reports name the exact models a result came from. Licences:
-[`LICENSE`](LICENSE) for WHISPERS, [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
+[`LICENSE`](LICENSE) for LITMUS, [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
 for everything it ships.
 
-**Formerly Azhi** (and Sotto before that; it was first called Whispers, and
-Whispr). An earlier version's saved work carries over on first launch:
+**Formerly WHISPERS** (and before that Azhi, Sotto, Whispr and, first of all,
+Whispers). It was renamed because another tool is called WHISPR. An earlier
+version's saved work carries over on first launch:
 
-- **The settings folder** (`%APPDATA%\Azhi` or `%APPDATA%\Sotto`;
-  `~/.config/azhi`, `~/.config/sotto` or `~/.config/whispr`) is renamed to
-  `%APPDATA%\WHISPERS` (`~/.config/whispers`), never copied. It holds the speaker
-  profiles, comparison records and operation profiles. With more than one, the
-  newest is taken. A Whispers folder from before Sotto is the current folder
-  again; if an Azhi or Sotto folder's settings were saved more recently, that
-  one is used where it is.
-- **Files under the old endings** are renamed in place (`.azhi-speaker.json`,
-  `.sotto-comparison.json` and so on). Projects (`.azhi.json`, `.sotto.json`)
-  and exported profiles still open; files from the Whispers days already have
-  today's endings.
-- **Old environment variables** (`AZHI_ASSETS`, `AZHI_MODE`, `AZHI_DEBUG`,
-  and the `SOTTO_` ones) still count; the `WHISPERS_` names win.
-- **An existing `azhi_assets` or `sotto_assets` folder** in a source
-  checkout is still found.
-- **Live recordings** already kept in `Documents\Azhi recordings` (or
-  `Sotto recordings`) stay where they are; new ones go to
-  `Documents\WHISPERS recordings` by default.
+- **The settings folder** (`%APPDATA%\WHISPERS`, `%APPDATA%\Azhi` or
+  `%APPDATA%\Sotto`; `~/.config/whispers`, `~/.config/azhi`,
+  `~/.config/sotto` or `~/.config/whispr`) is renamed to `%APPDATA%\LITMUS`
+  (`~/.config/litmus`), never copied. It holds the speaker profiles,
+  comparison records and operation profiles. With more than one, the one
+  whose settings were saved last is taken. Once LITMUS has a folder of its
+  own, an earlier copy started again cannot take its place.
+- **Files under the old endings** are renamed in place
+  (`.whispers-speaker.json`, `.azhi-comparison.json` and so on). Projects
+  (`.whispers.json`, `.azhi.json`, `.sotto.json`) and exported profiles
+  still open.
+- **Old environment variables** (`WHISPERS_ASSETS`, `WHISPERS_MODE`,
+  `WHISPERS_BROWSER`, `WHISPERS_DEBUG`, and the `AZHI_` and `SOTTO_` ones)
+  still count; the `LITMUS_` names win.
+- **An existing `whispers_assets`, `azhi_assets` or `sotto_assets` folder**
+  in a source checkout is still found.
+- **Live recordings** already kept in `Documents\WHISPERS recordings` (or
+  `Azhi recordings`, `Sotto recordings`) stay where they are; new ones go to
+  `Documents\LITMUS recordings` by default.
+- **An installed copy.** `LITMUS-Setup.exe` replaces a copy installed as
+  WHISPERS: to Windows it is the same program. It is updated in the folder
+  it was installed in, so on a machine that had WHISPERS that folder is
+  still `Program Files\WHISPERS`; its `WHISPERS.exe` and shortcuts are
+  removed. Uninstall WHISPERS first to have the folder named LITMUS.
 
 ## The application
 
-WHISPERS transcribes audio and video files (and translates text) without the
+LITMUS transcribes audio and video files (and translates text) without the
 command line. It is built for CPU-only hosts: transcription runs through
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (CTranslate2) with
 int8 quantization, which is fast and light on a CPU.
@@ -68,7 +76,7 @@ Install the optional GUI extras and launch it:
 
 ```bash
 pip install ".[gui]"
-whispers            # or: python -m whispers
+litmus            # or: python -m litmus
 ```
 
 In the window, pick a recording, choose a model, pick the **task** — *transcribe*
@@ -130,7 +138,7 @@ the bundled ffmpeg and played with the OS's built-in audio, so it works offline.
 
 **Save & reopen a project.** Transcription and the manual speaker fixes are real
 work, so **Save project…** writes the result, your speaker names and corrections,
-and the source path to a `.whispers.json` file; **Open project…** loads it back so
+and the source path to a `.litmus.json` file; **Open project…** loads it back so
 you can keep editing (and re-listening) in a later session.
 
 **Batch.** Drop a whole folder onto the window — or use **Add a folder…** — and
@@ -170,7 +178,7 @@ is reported once rather than fifty times.
 **Remembered settings.** The Transcribe tab's choices (model, language, output
 folder, diarization and the other options) are saved on exit and restored next
 launch, so you don't re-set them each time. Stored in a small per-user JSON file
-(`%APPDATA%\WHISPERS\settings.json` on Windows).
+(`%APPDATA%\LITMUS\settings.json` on Windows).
 
 **Find.** Use the **Find** box under the transcript to jump through matches
 (Enter = next, Shift+Enter = previous); every hit is highlighted and the current
@@ -187,7 +195,7 @@ option to include them is off.
 per line) that are highlighted in every transcript as it is shown, and in the
 live transcript; the hits are counted and **Next hit** steps through them.
 Whole words, any case, phrases with any spacing; speaker tags are not searched
-(`whispers/watchlist.py`). The list is saved with the settings and in operation
+(`litmus/watchlist.py`). The list is saved with the settings and in operation
 profiles.
 
 When **Convert video to audio first (ffmpeg)** is enabled (the default), choosing a
@@ -230,10 +238,10 @@ swap.
 
 - **pyannote.audio** (`speaker-diarization-3.1`, PyTorch) — much better on hard /
   low-quality / overlapping audio. Loads from a bundled offline model cache at
-  `whispers_assets/pyannote` (no network or token needed at runtime; see below).
+  `litmus_assets/pyannote` (no network or token needed at runtime; see below).
 - **sherpa-onnx** (ONNX / CPU, no PyTorch) — lighter and faster, with no PyTorch
   to load; a good choice for clean audio. Needs a segmentation model and a speaker
-  embedding model at `whispers_assets/diarization/segmentation.onnx` and
+  embedding model at `litmus_assets/diarization/segmentation.onnx` and
   `.../embedding.onnx` (embedding is NeMo TitaNet-large, English).
 
 - **Nemotron** (the default; NVIDIA Nemotron 3 Diarization through the
@@ -361,7 +369,7 @@ never the duration of a selection that was only partly usable.
 
 **Sharing and comparing speakers.** A profile can be moved between machines with
 **Export…** / **Import…** (the whole profile — settings and learned voices — as one
-`*.whispers-profile.json`; import warns before overwriting a same-named profile).
+`*.litmus-profile.json`; import warns before overwriting a same-named profile).
 
 Comparing one voice with another is done on the **Compare Speakers** page, against
 a subject built on **Speaker Profiles**, and nowhere else. It reports a
@@ -392,10 +400,10 @@ Comparison History. **Export speaker…**, which only produced those files, went
 with it.
 
 The score is **not** a percentage and **not** a probability: a cosine similarity of
-0.78 does not mean "78% the same person". WHISPERS deliberately never reports a
+0.78 does not mean "78% the same person". LITMUS deliberately never reports a
 percentage, a confidence of identity or a likelihood of identity.
 
-> Speaker similarity results produced by WHISPERS are investigative indicators
+> Speaker similarity results produced by LITMUS are investigative indicators
 > intended to support lead development and analyst review. They are not forensic
 > speaker identification, are not a biometric probability of identity, and should
 > not be treated as proof that two recordings contain the same person.
@@ -403,7 +411,7 @@ percentage, a confidence of identity or a likelihood of identity.
 A high-similarity result never becomes "this is John Doe" — it means *the questioned
 speaker produced high similarity to the John Doe reference profile, and further
 review is warranted*. Both voiceprints must come from builds using the same
-speaker-embedding model; WHISPERS refuses the comparison outright when the model
+speaker-embedding model; LITMUS refuses the comparison outright when the model
 hash or vector dimension differs, and asks for explicit confirmation when an older
 profile cannot prove which model produced it.
 
@@ -411,10 +419,10 @@ profile cannot prove which model produced it.
 
 The unit tests exercise software behaviour on synthetic vectors. They say nothing
 about whether the system can tell two people apart — that needs real recordings of
-known speakers. `whispers.validation` is the offline harness for measuring it:
+known speakers. `litmus.validation` is the offline harness for measuring it:
 
 ```bash
-python -m whispers.validation /path/to/corpus --out validation-results
+python -m litmus.validation /path/to/corpus --out validation-results
 ```
 
 The corpus is either a directory of per-speaker folders
@@ -430,7 +438,7 @@ comparisons, and writes:
 - `roc.csv` — ROC data (false-accept vs genuine-accept)
 - `validation.png` — plots, if matplotlib is installed (never a bundle dependency)
 
-**The operational thresholds in `whispers/thresholds.py` are conservative defaults,
+**The operational thresholds in `litmus/thresholds.py` are conservative defaults,
 not calibrated values.** They should be replaced with figures measured on
 recordings representative of the intended deployment — language, channel,
 microphone, noise and speech duration all move these numbers substantially. Until
@@ -440,12 +448,12 @@ that has been done, treat similarity results as directional only.
 
 Speaker labels are weakest in quick exchanges — one-word replies, interruptions,
 overlapping speech — and how weak depends on the deployment's own audio.
-`whispers.diarization_eval` scores the transcript against recordings an analyst
+`litmus.diarization_eval` scores the transcript against recordings an analyst
 has labelled by ear (Audacity label exports or RTTM), offline:
 
 ```bash
-WHISPERS --score-test-set /path/to/testset --out results     # shipped copy
-python -m whispers.diarization_eval /path/to/testset --out results
+LITMUS --score-test-set /path/to/testset --out results     # shipped copy
+python -m litmus.diarization_eval /path/to/testset --out results
 ```
 
 It reports, per recording and pooled: the share of words shown against the
@@ -488,7 +496,7 @@ keep up on CPU — a big model will fall behind.
 both in the ffmpeg a bundle already ships; no other library) is the other
 source. **Refresh** lists what is plugged in. Its audio exists nowhere else, so
 the whole of it is always kept: ffmpeg writes it, at the device's own rate and
-channels, to a WAV in **Keep recordings in** (`Documents\WHISPERS recordings`
+channels, to a WAV in **Keep recordings in** (`Documents\LITMUS recordings`
 by default), beside the live chunks it transcribes. On **Stop**, a record is
 written next to it (`<recording>.wav.capture.json`): the device, start and stop
 times, the transcription model, the file's size and SHA-256, and the rate,
@@ -506,7 +514,7 @@ a mic close to the speaker beats the camera's on-board mic.
 The transcription backend is also usable directly from Python:
 
 ```python
-from whispers import transcribe_audio
+from litmus import transcribe_audio
 
 result = transcribe_audio(
     "recording.mp3", model_size="base", task="transcribe", language=None
@@ -550,7 +558,7 @@ on the right. A first page records:
 - the source file's SHA-256;
 - the languages found, and on which pages;
 - what was left untranslated;
-- the WHISPERS, Argos and language-pack versions that made the translation.
+- the LITMUS, Argos and language-pack versions that made the translation.
 
 Passages are found by where they sit on the page **as it is shown** (columns,
 wrapped cells, paragraphs), not by parsing a particular tool's layout. That
@@ -626,7 +634,7 @@ already on the machine (Microsoft Edge, then Google Chrome) prints it without
 a window, with background networking off, a proxy where nothing listens and
 no name resolving, and a temporary profile that is deleted afterwards. The
 printed PDF is kept, and the translation records the HTML file's SHA-256,
-the browser and version, and the printed PDF's SHA-256. `WHISPERS_BROWSER`
+the browser and version, and the printed PDF's SHA-256. `LITMUS_BROWSER`
 names another Chromium-based browser.
 
 Both ways were built from the layout of a Cellebrite HTML report and tested
@@ -685,8 +693,8 @@ fetched at runtime.
 **Build the bundles** with the `release-bundles` GitHub Actions workflow
 (Actions → *release-bundles* → *Run workflow*, or push a `bundle-v*` tag). It
 builds for **Windows** unless asked otherwise, on a hosted runner, and uploads the
-`whispers-windows-x86_64` folder and the `whispers-windows-x86_64-setup` installer
-as artifacts; set **`platform`** to `linux` or `both` for a `whispers-linux-x86_64`
+`litmus-windows-x86_64` folder and the `litmus-windows-x86_64-setup` installer
+as artifacts; set **`platform`** to `linux` or `both` for a `litmus-linux-x86_64`
 folder as well. The build runner uses the internet; the target machines never do. You choose which models to bundle via the **`models`** input —
 a comma-separated list such as `base.en,small,medium.en,large-v3`. **Only the
 models you list here are in the build**; the app's Model dropdown still shows every
@@ -732,22 +740,22 @@ validation harness (below) before relying on a threshold.
 on and its SHA-256; speaker profiles and comparisons are only valid between
 builds that share that exact model.
 
-**Windows Setup.** The Windows build also makes **`WHISPERS-Setup.exe`**
-(artifact `whispers-windows-x86_64-setup`, and attached to a release), from the
+**Windows Setup.** The Windows build also makes **`LITMUS-Setup.exe`**
+(artifact `litmus-windows-x86_64-setup`, and attached to a release), from the
 same folder:
 
-- it installs for the whole machine, in `C:\Program Files\WHISPERS`, with a
+- it installs for the whole machine, in `C:\Program Files\LITMUS`, with a
   Start menu entry, so Windows search finds it. It asks for an administrator;
 - run again in a newer build, it **updates the installed copy in place**: the
   program and its models are removed and written afresh, so nothing of the
   older build is left to be loaded by mistake;
 - each user's settings, speaker profiles and comparison records are in their
-  own `%APPDATA%\WHISPERS`, and Setup never touches them, updating or removing;
+  own `%APPDATA%\LITMUS`, and Setup never touches them, updating or removing;
 - it will not replace or remove the program while it is open;
 - it checks the installed files against the build's inventory
-  (`WHISPERS.exe --verify`) and says so if they do not match;
+  (`LITMUS.exe --verify`) and says so if they do not match;
 - it holds everything it installs and fetches nothing. A build over about
-  1.8 GB comes as Setup with `WHISPERS-Setup-N.bin` files beside it, each under
+  1.8 GB comes as Setup with `LITMUS-Setup-N.bin` files beside it, each under
   the 2 GB a release asset can be; keep them in one folder.
 
 Setup is **not signed**: Windows shows "Windows protected your PC" until an
@@ -755,16 +763,16 @@ organisation's certificate is added to the build. The workflow installs,
 updates and uninstalls each Setup it builds, on its Windows runner, before
 uploading it (`packaging/installer/test-install.ps1`). Setup is made with
 [Inno Setup](https://jrsoftware.org/isinfo.php) from
-`packaging/installer/whispers.iss`.
+`packaging/installer/litmus.iss`.
 
 **Getting a large bundle (bypassing the 2 GB release cap).** Every run already
-uploads the full per-OS bundle as an **Actions artifact** (`dist/WHISPERS`), and
+uploads the full per-OS bundle as an **Actions artifact** (`dist/LITMUS`), and
 artifacts are **not** subject to the 2 GB per-file limit that Release assets are —
 so to ship `medium.en`/`large-v3` and the full translation/OCR stacks, just *Run
 workflow* with your chosen `models` and **leave `release_tag` empty**. Download the
-`whispers-linux-x86_64` / `whispers-windows-x86_64` artifact from the run's **Summary**
+`litmus-linux-x86_64` / `litmus-windows-x86_64` artifact from the run's **Summary**
 page, and copy it to the air-gapped machine. The artifact downloads as a single
-`.zip`; unzip it once to get the runnable `WHISPERS` bundle folder. Two caveats vs. a
+`.zip`; unzip it once to get the runnable `LITMUS` bundle folder. Two caveats vs. a
 Release: only someone signed in with repo access can download an artifact, and it's
 retained for 14 days by default (raise `retention-days` in the workflow if you need
 longer). The **`translate_langs`** input controls which offline text-translation
@@ -779,9 +787,9 @@ skip OCR), so OCR also runs air-gapped.
 page (a permanent, public download — unlike the temporary, login-only Actions
 *artifacts*), give the **`release_tag`** input a version (e.g. `v1.0.0`) when you
 *Run workflow*, or push a `bundle-v*` tag. The per-OS bundle is archived
-(`whispers-windows-x86_64.zip`, `whispers-linux-x86_64.tar.gz`) and attached to a
+(`litmus-windows-x86_64.zip`, `litmus-linux-x86_64.tar.gz`) and attached to a
 GitHub Release at that tag; visitors then download it, unzip, and run
-`WHISPERS` / `WHISPERS.exe` — no install or network. **Mind the size:** a release
+`LITMUS` / `LITMUS.exe` — no install or network. **Mind the size:** a release
 asset is capped at ~2 GB, so a public release should be a lean build (e.g.
 `models=base.en`, `diarizer=sherpa`, empty `translate_langs`/`ocr_langs`) — the
 full multi-GB bundle won't upload as a single asset. (Re-running the same tag
@@ -793,7 +801,7 @@ setting **`models=base.en`**, **`translate_langs=`** and **`ocr_langs=`** (both
 empty): this drops the multi-GB models and the ~1 GB Argos/translation and OCR
 stacks while keeping full transcription and diarization. The GUI detects that no translation engine is
 present and **hides the Translate tab**, so the app opens as a clean,
-single-purpose transcriber. (Even on a full bundle, set the `WHISPERS_MODE=transcribe`
+single-purpose transcriber. (Even on a full bundle, set the `LITMUS_MODE=transcribe`
 environment variable to force the transcriber-only view — e.g. on a locked-down
 shortcut.)
 
@@ -807,7 +815,7 @@ the processing hardware. Run it before copying a bundle to an air-gapped machine
 
 **Auditable, and pinned.** Two files do two different jobs.
 
-`packaging/build_manifest.py` writes `whispers_assets/build_manifest.json` with the
+`packaging/build_manifest.py` writes `litmus_assets/build_manifest.json` with the
 build id, git commit, timestamp, platform, resolved dependency versions and a
 SHA-256 for every bundled model, so a result can always be traced back to the
 exact bundle that produced it — and two bundles can be compared file by file.
@@ -849,7 +857,7 @@ commit the lock it uploads as `<artifact>-assets-lock`. An update nobody chose i
 what this prevents; an update somebody chose is one commit.
 
 Freezing the bundle you tested and recording its SHA-256 is still worth doing —
-`WHISPERS --verify` checks a copy against `bundle-inventory.json` — but it is no
+`LITMUS --verify` checks a copy against `bundle-inventory.json` — but it is no
 longer the only defence against a rebuild drifting.
 
 Bundling **pyannote** (i.e. `both` or `pyannote`) uses gated Hugging Face models,
@@ -874,31 +882,31 @@ To build locally instead on a connected machine of each OS:
 
 ```bash
 # sherpa-onnx diarizer (smaller, no token)
-pip install "whispers[gui,bundle]"
+pip install "litmus[gui,bundle]"
 python packaging/fetch_assets.py ffmpeg
 python packaging/fetch_assets.py models small,medium,large-v3
 python packaging/fetch_assets.py diarization
-pyinstaller --noconfirm packaging/whispers.spec      # output in dist/WHISPERS/
+pyinstaller --noconfirm packaging/litmus.spec      # output in dist/LITMUS/
 
 # pyannote diarizer (best quality; adds CPU PyTorch, needs a token)
 pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-pip install "whispers[gui,bundle,pyannote]"
+pip install "litmus[gui,bundle,pyannote]"
 python packaging/fetch_assets.py ffmpeg
 python packaging/fetch_assets.py models small,medium,large-v3
 HF_TOKEN=hf_... python packaging/fetch_assets.py pyannote
-pyinstaller --noconfirm packaging/whispers.spec      # output in dist/WHISPERS/
+pyinstaller --noconfirm packaging/litmus.spec      # output in dist/LITMUS/
 ```
 
 **Deploy:** download/copy the bundle folder onto a USB drive, copy it to the
-air-gapped PC, and run the `WHISPERS` executable inside (`WHISPERS.exe` on Windows; on
-Linux you may need `chmod +x WHISPERS`). The bundled models appear at the top of the
+air-gapped PC, and run the `LITMUS` executable inside (`LITMUS.exe` on Windows; on
+Linux you may need `chmod +x LITMUS`). The bundled models appear at the top of the
 **Model** dropdown and are used without any download; the bundled `ffmpeg` is found
-automatically. (Set the `WHISPERS_ASSETS` environment variable to point at a
-`whispers_assets/` directory if you keep models/ffmpeg outside the bundle.)
+automatically. (Set the `LITMUS_ASSETS` environment variable to point at a
+`litmus_assets/` directory if you keep models/ffmpeg outside the bundle.)
 
 ## Licence
 
-WHISPERS is released under the MIT licence - see [`LICENSE`](LICENSE). The
+LITMUS is released under the MIT licence - see [`LICENSE`](LICENSE). The
 models and libraries it runs on keep their own licences; see
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), and a bundle's `licenses/`
 folder for every Python package it contains.

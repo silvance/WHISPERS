@@ -7,13 +7,13 @@ import wave
 
 import pytest
 
-from whispers import clips
-from whispers.hashing import sha256_file
-from whispers.transcription import Segment
+from litmus import clips
+from litmus.hashing import sha256_file
+from litmus.transcription import Segment
 
 
 def _ffmpeg():
-    from whispers.resources import find_ffmpeg
+    from litmus.resources import find_ffmpeg
 
     return find_ffmpeg()
 

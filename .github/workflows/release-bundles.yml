@@ -1,25 +1,25 @@
 name: release-bundles
 
-# Builds the self-contained, offline WHISPERS bundle for Windows, and Setup for
+# Builds the self-contained, offline LITMUS bundle for Windows, and Setup for
 # it. The bundle includes the Python runtime, all dependencies, an ffmpeg binary
 # and the selected Whisper models, so it can be copied to an air-gapped machine
 # and run with no network access. The build runner uses the internet; the
 # targets do not.
 #
-# Windows is what is built unless asked otherwise: it is where WHISPERS is
+# Windows is what is built unless asked otherwise: it is where LITMUS is
 # used. A Linux bundle can still be asked for with platform=linux (or both).
 #
 # To publish a downloadable GitHub Release: "Run workflow" with a release_tag
 # (e.g. v1.0.0), or push a bundle-v* tag. Setup is attached to a Release at
 # that tag. A release asset is capped at ~2 GB: Setup comes in files that each
-# fit (WHISPERS-Setup.exe and WHISPERS-Setup-N.bin), whatever the bundle
+# fit (LITMUS-Setup.exe and LITMUS-Setup-N.bin), whatever the bundle
 # holds. The folder itself, as one archive, is attached only when it fits.
 
 on:
   workflow_dispatch:
     inputs:
       platform:
-        description: "Which OS to build. Windows is where WHISPERS is used; Linux is there if it is ever wanted."
+        description: "Which OS to build. Windows is where LITMUS is used; Linux is there if it is ever wanted."
         type: choice
         options: [windows, linux, both]
         default: windows
@@ -66,8 +66,8 @@ jobs:
     steps:
       - id: matrix
         run: |
-          linux='{"os":"ubuntu-latest","artifact":"whispers-linux-x86_64"}'
-          windows='{"os":"windows-latest","artifact":"whispers-windows-x86_64"}'
+          linux='{"os":"ubuntu-latest","artifact":"litmus-linux-x86_64"}'
+          windows='{"os":"windows-latest","artifact":"litmus-windows-x86_64"}'
           # A pushed tag has no inputs: it builds Windows, as a plain run does.
           case "${{ github.event.inputs.platform || 'windows' }}" in
             linux) include="[$linux]" ;;
@@ -177,7 +177,7 @@ jobs:
         if: env.OCR_LANGS != ''
         # pypdf adds bookmarks to a side-by-side translation (pypdfium2 cannot).
         run: pip install -c packaging/lockfile.txt pytesseract pypdfium2 pillow "pypdf>=5,<8" "numpy<2"
-      - name: Install the WHISPERS package
+      - name: Install the LITMUS package
         # --no-deps: everything it needs was installed above, pinned by the
         # lockfile; pip resolving again could only move a version.
         run: pip install --no-deps .
@@ -229,7 +229,7 @@ jobs:
           python packaging/build_manifest.py
           --build-id "${{ github.run_id }}-${{ github.run_attempt }}"
           --commit "${{ github.sha }}"
-      # The name and version Windows shows for WHISPERS.exe: in its Properties,
+      # The name and version Windows shows for LITMUS.exe: in its Properties,
       # in Task Manager and in the list of installed programs. The spec picks
       # the file up where this leaves it.
       - name: Write the executable's version details (Windows)
@@ -238,23 +238,23 @@ jobs:
           python packaging/version_info.py build/version_info.txt
           --build-id "${{ github.run_id }}-${{ github.run_attempt }}"
       - name: Build bundle
-        run: pyinstaller --noconfirm packaging/whispers.spec
+        run: pyinstaller --noconfirm packaging/litmus.spec
       # The guide has to travel with the tool. An air-gapped machine cannot be
       # sent a link, so a bundle that ships without it leaves the operator with
       # an executable and nothing to read. Copied in before the inventory so it
-      # is covered by `WHISPERS --verify` like everything else that shipped.
+      # is covered by `LITMUS --verify` like everything else that shipped.
       - name: Include the user guide
         shell: bash
-        run: cp docs/user-guide.md "dist/WHISPERS/USER-GUIDE.md"
+        run: cp docs/user-guide.md "dist/LITMUS/USER-GUIDE.md"
       # The licence and every notice the bundled software and models require,
       # beside the program, before the inventory so --verify covers them.
       - name: Ship the licence and third-party notices
         shell: bash
         run: |
-          cp LICENSE THIRD_PARTY_NOTICES.md dist/WHISPERS/
-          python packaging/collect_licences.py dist/WHISPERS
+          cp LICENSE THIRD_PARTY_NOTICES.md dist/LITMUS/
+          python packaging/collect_licences.py dist/LITMUS
       # Record what this build shipped, so the copy that reaches an air-gapped
-      # machine can be checked against it with `WHISPERS --verify`. A bundle is
+      # machine can be checked against it with `LITMUS --verify`. A bundle is
       # thousands of files carried on removable media; when one goes missing the
       # application fails at whichever piece it reaches first, which is a
       # different piece on different runs and tells the operator nothing.
@@ -262,7 +262,7 @@ jobs:
       # point to: neither a zip archive nor Setup carries a link, and a model
       # cache can be made of them.
       - name: Record bundle inventory
-        run: python packaging/write_inventory.py dist/WHISPERS ${{ runner.os == 'Windows' && '--no-links' || '' }}
+        run: python packaging/write_inventory.py dist/LITMUS ${{ runner.os == 'Windows' && '--no-links' || '' }}
       # Prove the executable actually starts before shipping it. PyInstaller
       # exiting 0 only means it wrote a directory; a bundle missing one stdlib
       # extension builds cleanly and then dies on the operator's desktop with a
@@ -271,27 +271,27 @@ jobs:
       - name: Verify the bundle starts (Linux)
         if: runner.os == 'Linux'
         run: |
-          ./dist/WHISPERS/WHISPERS --self-test
-          ./dist/WHISPERS/WHISPERS --verify
+          ./dist/LITMUS/LITMUS --self-test
+          ./dist/LITMUS/LITMUS --verify
       - name: Verify the bundle starts (Windows)
         if: runner.os == 'Windows'
         run: |
-          & .\dist\WHISPERS\WHISPERS.exe --self-test
+          & .\dist\LITMUS\LITMUS.exe --self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & .\dist\WHISPERS\WHISPERS.exe --verify
+          & .\dist\LITMUS\LITMUS.exe --verify
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload bundle
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact }}
-          path: dist/WHISPERS
+          path: dist/LITMUS
           if-no-files-found: error
           retention-days: 14
 
       # --- Windows Setup -----------------------------------------------------
       # The same folder as a program Windows installs: in Program Files, with a
       # Start menu entry, replaced in place by running a newer Setup over it
-      # (see packaging/installer/whispers.iss). Setup holds everything it
+      # (see packaging/installer/litmus.iss). Setup holds everything it
       # installs and fetches nothing, as the folder does not.
       - name: Build Setup (Windows)
         if: runner.os == 'Windows'
@@ -300,20 +300,20 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install --no-progress -y innosetup }
           if (-not (Test-Path $iscc)) { throw "Inno Setup was not found at $iscc." }
-          $version = python -c "from whispers.version import __version__; print(__version__)"
+          $version = python -c "from litmus.version import __version__; print(__version__)"
           $quad = python -c "import sys; sys.path.insert(0, 'packaging'); import version_info as v; print('.'.join(str(n) for n in v.numbered(v.__version__)))"
-          $bytes = (Get-ChildItem dist/WHISPERS -Recurse -File -Force | Measure-Object Length -Sum).Sum
+          $bytes = (Get-ChildItem dist/LITMUS -Recurse -File -Force | Measure-Object Length -Sum).Sum
           $defines = @(
             "/DAppVersion=$version",
             "/DVersionQuad=$quad",
             "/DBuildId=${{ github.run_id }}-${{ github.run_attempt }}",
-            "/DSourceDir=$PWD\dist\WHISPERS",
+            "/DSourceDir=$PWD\dist\LITMUS",
             "/DOutputDir=$PWD\dist\installer"
           )
           # More than one file can hold: Setup then comes with .bin files
           # beside it, each under what a release can carry.
           if ($bytes -gt 1800000000) { $defines += "/DSpan" }
-          & $iscc @defines packaging\installer\whispers.iss
+          & $iscc @defines packaging\installer\litmus.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist/installer | Format-Table Name, Length
       # Install it, check it, update it over itself and remove it, on this
@@ -321,7 +321,7 @@ jobs:
       - name: Test Setup - install, update, uninstall (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./packaging/installer/test-install.ps1 -Setup dist/installer/WHISPERS-Setup.exe -Bundle dist/WHISPERS
+        run: ./packaging/installer/test-install.ps1 -Setup dist/installer/LITMUS-Setup.exe -Bundle dist/LITMUS
       - name: Upload Setup (Windows)
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -349,7 +349,7 @@ jobs:
       # --- Publish a downloadable GitHub Release (only when a tag is resolved) ---
       - name: Package bundle (Linux)
         if: steps.rel.outputs.tag != '' && runner.os == 'Linux'
-        run: tar -czf "${{ matrix.artifact }}.tar.gz" -C dist WHISPERS
+        run: tar -czf "${{ matrix.artifact }}.tar.gz" -C dist LITMUS
       # A release asset can be no larger than 2 GB, and a bundle with the large
       # models is. Setup is attached either way; the folder as one archive only
       # when it fits, with a line in the log when it does not.
@@ -357,11 +357,11 @@ jobs:
         if: steps.rel.outputs.tag != '' && runner.os == 'Windows'
         shell: pwsh
         run: |
-          $bytes = (Get-ChildItem dist/WHISPERS -Recurse -File -Force | Measure-Object Length -Sum).Sum
+          $bytes = (Get-ChildItem dist/LITMUS -Recurse -File -Force | Measure-Object Length -Sum).Sum
           if ($bytes -gt 1800000000) {
             Write-Host ("The folder is {0:N0} MB: too large for one release asset. Setup is attached; the folder is in this run's artifacts." -f ($bytes / 1MB))
           } else {
-            Compress-Archive -Path dist/WHISPERS -DestinationPath "${{ matrix.artifact }}.zip"
+            Compress-Archive -Path dist/LITMUS -DestinationPath "${{ matrix.artifact }}.zip"
           }
       - name: Publish to GitHub Release
         if: steps.rel.outputs.tag != ''
@@ -383,7 +383,7 @@ jobs:
             echo "Nothing was built to attach to the release."
             exit 1
           fi
-          NOTES="Offline WHISPERS desktop bundle. On Windows, download WHISPERS-Setup.exe (with every WHISPERS-Setup-N.bin beside it, if there are any, kept in one folder) and run it: it installs to Program Files with a Start menu entry, and run again in a newer build it updates the copy that is there, keeping each user's settings and profiles. It needs an administrator and no network. Or download the archive for your OS, unzip, and run WHISPERS (WHISPERS.exe on Windows) - no installation or network needed. Check the copy you extracted before relying on it: run \`./WHISPERS --verify\` (\`WHISPERS.exe --verify\` on Windows) from a terminal. It compares every file against what this build shipped and names anything missing or altered - a copy damaged in transit is the usual cause of a startup error, and it can fail in a different place on each run. \`--self-test\` then prints what this copy can do, as does the in-app **System status** button."
+          NOTES="Offline LITMUS desktop bundle. On Windows, download LITMUS-Setup.exe (with every LITMUS-Setup-N.bin beside it, if there are any, kept in one folder) and run it: it installs to Program Files with a Start menu entry, and run again in a newer build it updates the copy that is there, keeping each user's settings and profiles. It needs an administrator and no network. Or download the archive for your OS, unzip, and run LITMUS (LITMUS.exe on Windows) - no installation or network needed. Check the copy you extracted before relying on it: run \`./LITMUS --verify\` (\`LITMUS.exe --verify\` on Windows) from a terminal. It compares every file against what this build shipped and names anything missing or altered - a copy damaged in transit is the usual cause of a startup error, and it can fail in a different place on each run. \`--self-test\` then prints what this copy can do, as does the in-app **System status** button."
           gh release create "$TAG" --repo "${{ github.repository }}" \
-            --title "WHISPERS $TAG" --notes "$NOTES" "${FILES[@]}" \
+            --title "LITMUS $TAG" --notes "$NOTES" "${FILES[@]}" \
           || gh release upload "$TAG" "${FILES[@]}" --clobber --repo "${{ github.repository }}"

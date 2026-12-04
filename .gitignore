@@ -9,8 +9,8 @@ thumbs.db
 .DS_Store
 .idea
 
-# WHISPERS runtime assets - keep large models/binaries out of git
-whispers_assets/
+# LITMUS runtime assets - keep large models/binaries out of git
+litmus_assets/
 azhi_assets/
 sotto_assets/
 models/

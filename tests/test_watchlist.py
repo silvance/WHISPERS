@@ -1,6 +1,6 @@
 """The watch list: what counts as a hit, and what does not."""
 
-from whispers.watchlist import Matcher, describe, matcher, parse
+from litmus.watchlist import Matcher, describe, matcher, parse
 
 
 def _hits(terms, text):

@@ -35,7 +35,7 @@ def report_pdf(tmp_path):
     in it; detect_test_languages tells them apart.
     """
     pytest.importorskip("pypdfium2")
-    from whispers.side_by_side import _Pdf
+    from litmus.side_by_side import _Pdf
 
     pdf = _Pdf()
 
@@ -72,7 +72,7 @@ def make_chats(folder, cover=False):
     it. With ``cover``, a page with foreign text comes before the first.
     """
     pytest.importorskip("pypdfium2")
-    from whispers.side_by_side import _Pdf
+    from litmus.side_by_side import _Pdf
 
     pdf = _Pdf()
 
