@@ -174,6 +174,46 @@ def test_a_picture_is_known_by_how_it_starts_and_only_in_the_reports_folder(tmp_
     assert page.text[: attached.at].endswith("thumb_21.jpg'></a>")
 
 
+def test_members_in_a_table_after_the_one_that_names_them_are_still_read(tmp_path):
+    """The box can hold "Participants:" in one table and the members in the
+    next. The conversation was listed by its number alone."""
+
+    def conversation(number, members, message):
+        rows = "".join(f"<tr><td>{a}<br>{b}</td></tr>" for a, b in members)
+        return (
+            f"<table class='conv'><tr><td>{number}</td><td>"
+            "<table><tr><td><b>Start Time:</b> 3/4/2021 9:15:07 AM(UTC+0)</td></tr>"
+            "<tr><td><b>Participants:</b></td></tr></table>"
+            f"<hr><table>{rows}</table>"
+            f"<div><b>Identifier:</b> 0a1b2c3d{number}</div></td></tr></table>"
+            f"<div class='bubble'><div>From: {members[0][0]} {members[0][1]}</div>"
+            f"<div>{message}</div></div>"
+        )
+
+    folder = tmp_path / "export"
+    folder.mkdir()
+    source = folder / "Report.html"
+    source.write_text(
+        "<html><body>"
+        + conversation(1, [("20481375", "山间明月清风"), ("owner_01", "Alex")], CHINESE)
+        + conversation(2, [("hans_b", "Hans Brandt")], "OK")
+        + "</body></html>",
+        encoding="utf-8",
+    )
+    page = webreport.read(source)
+    first, second = page.conversations
+    assert first.members == ["20481375", "山间明月清风", "owner_01", "Alex"]
+    assert second.members == ["hans_b", "Hans Brandt"]
+    # Not the next field of the box, and nothing a message says.
+    assert "Identifier" not in first.title and CHINESE not in first.title
+    out = folder / "Report translation" / "Report.en.html"
+    webreport.write(translated(page), out)
+    copy = out.read_text(encoding="utf-8-sig")
+    # Who is in it is in the list, and on the line above the conversation.
+    assert '<a href="#litmus-c2">hans_b, Hans Brandt</a>' in copy
+    assert "<b>Conversation 2 of 2: hans_b, Hans Brandt</b>" in copy
+
+
 def test_one_box_is_not_a_set_of_conversations(tmp_path):
     page = webreport.read(report(tmp_path / "export", boxes=1))
     assert page.conversations == []
@@ -290,7 +330,8 @@ def test_the_copy_is_the_page_with_the_english_under_each_passage(tmp_path):
     assert "<details open><summary>Conversations (2)</summary>" in copy
     assert '<a href="#litmus-c2">周末爬山小组</a>' in copy
     assert re.search(
-        r'<span class="litmus-bar" id="litmus-c2"><b>Conversation 2 of 2</b>'
+        r'<span class="litmus-bar" id="litmus-c2"><b>Conversation 2 of 2: '
+        r"周末爬山小组</b>"
         r'.*<a href="#litmus-c1">‹ Previous</a>.*List of conversations</a>'
         r".*3 passage\(s\): Chinese 1, Arabic 1, Spanish 1</span><table class='conv'>",
         copy,

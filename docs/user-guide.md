@@ -983,9 +983,11 @@ checking.
 
 1. Under **Files**, press **Add files…**, or drop the files on the card. A
    report saved as a web page (`.html`) is added the same way: see
-   [A report saved as a web page](#a-report-saved-as-a-web-page). For a
-   folder of chat text files, press **Add folder…**: see
-   [A folder of chat text files](#a-folder-of-chat-text-files).
+   [A report saved as a web page](#a-report-saved-as-a-web-page). For
+   conversations exported one at a time, or a folder of chat text files,
+   press **Add folder…**: see
+   [Conversations exported one at a time](#conversations-exported-one-at-a-time)
+   and [A folder of chat text files](#a-folder-of-chat-text-files).
 2. Under **Write each PDF or web page as**, choose **Side by side** (the
    default) or **Reading copy** (both are described below).
 3. Press **Translate files**. If files it would write already exist, it asks
@@ -1178,9 +1180,9 @@ changed. It holds:
   [Without the Source Info blocks](#without-the-source-info-blocks).
 - A list of the conversations at the top of that page, when the report has
   more than one. Each row leads to its conversation. Above each
-  conversation is a line that leads to the one before, the one after, and
-  back to the list, and a button in the corner of the window goes back to
-  the list from anywhere.
+  conversation is a line that says which it is and who is in it, and leads
+  to the one before, the one after, and back to the list. A button in the
+  corner of the window goes back to the list from anywhere.
 - `pictures`: a page for each picture a message carried that text was read
   from. See [The pictures of a web page](#the-pictures-of-a-web-page).
 - `Report.en.txt`, `Report.en.docx`, `Report.ocr.txt` and
@@ -1310,6 +1312,66 @@ opening a window, and that PDF is translated like any other:
   image/PDF…** on it. If the text is in the file it will be read, whatever
   the bubbles show. If only the English comes out, the messages are not in
   that PDF, and the web page is the way.
+
+### Conversations exported one at a time
+
+An older extraction can make the forensic tool unsteady when many
+conversations are exported at once, and exporting them one at a time is the
+way round it. Each export then makes a folder of its own: the report in it
+(a PDF or a web page, whichever you chose), and with a web page the pictures
+and attachments it shows. Translated one by one they come back as as many
+translations again.
+
+Keep the export folders together in one folder, with nothing else in it:
+
+```
+Exports\
+    Chat 1\   Report.html   and the folders of what it shows
+    Chat 2\   Report.html   ...
+    Chat 3\   Report.html   ...
+```
+
+Press **Add folder…** and choose that folder (`Exports` here), or drop it on
+the Files card. It is listed as one entry, `Exports (folder)`. **Translate
+files** then puts the reports together as one and translates that one, in a
+folder `Exports translation` written beside `Exports`:
+
+- **Reports saved as web pages** become `Exports.html`: one page with every
+  report in it, one after another in the order of their folders' names
+  (`Chat 2` before `Chat 10`). Each starts under a grey line that names its
+  file and gives its SHA-256. Its pictures and attachments are not copied:
+  the page leads to them where each export keeps them, so keep `Exports`
+  and `Exports translation` side by side. `Exports.en.html` is that page
+  with the English in it, and one list at the top for the conversations of
+  every export. See
+  [A report saved as a web page](#a-report-saved-as-a-web-page).
+- **PDFs** become `Exports.pdf`: the pages of each, one PDF after another,
+  with a bookmark where each begins. `Exports.sources.txt` beside it lists
+  each PDF, the pages it has in the whole, and its SHA-256.
+  `Exports.en.pdf` is the side-by-side translation of the whole, with one
+  list of conversations and one set of bookmarks.
+
+Worth knowing:
+
+- The exports themselves are not changed, and nothing is written in their
+  folders.
+- A report is looked for in each export's folder, and one folder further
+  down if it is not there. What an export keeps in folders beside its
+  report is never taken for a report.
+- One kind at a time. If some exports are web pages and some are PDFs, the
+  web pages are put together and each PDF is named under **Skipped**; put
+  the PDFs in a folder of their own and add that.
+- A report that cannot be read is left out and named under **Skipped**; the
+  others are still put together.
+- Putting PDFs together needs **PDF bookmarks (pypdf)** in this copy
+  (**System status** shows it).
+- Links inside a report that jump to another place in the same report may
+  land in the first report of the page that has a place of that name.
+  Links to pictures and attachments are not affected.
+
+The list of conversations, the bar over each conversation in a web page and
+the bookmarks of a PDF name each conversation by its name where it has one,
+and otherwise by its participants as its box gives them.
 
 ### A folder of chat text files
 

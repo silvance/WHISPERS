@@ -778,16 +778,137 @@ def test_a_folder_of_chat_text_files_is_translated_as_one_page(page, monkeypatch
         "encoding). Open it in Notepad, choose Save As with the encoding set to "
         "UTF-8, and add it again."
     )
-    # A folder with no text file in it is passed over, and says so.
+    # A folder with nothing to put together is passed over, and says so.
     empty = tmp_path / "pictures only"
     empty.mkdir()
+    assert tab._outputs_of(empty) == []
     tab._translate_files_worker([empty], set())
     _settle(root)
     assert _output(tab) == (
-        'Skipped:\n\nThe folder "pictures only" has no text file (.txt) that '
-        "can be read."
+        'Skipped:\n\nThe folder "pictures only" has no reports to put together: '
+        "no web pages or PDFs in it or in the folders inside it, and no text "
+        "files."
     )
     assert not (tmp_path / "pictures only translation").exists()
+
+
+def test_exports_made_one_at_a_time_are_translated_as_one_report(page, monkeypatch):
+    tab, root, tmp_path, module = page
+    _stand_in_web_translation(module, monkeypatch)
+    handed = []
+    monkeypatch.setattr(
+        module.webreport,
+        "read_pictures",
+        lambda page, **_: handed.extend(p.path for p in page.pictures),
+    )
+    # Each export is a folder of its own: its report, and what the report shows.
+    folder = tmp_path / "Exports"
+    for name in ("Chat 1", "Chat 2"):
+        (folder / name / "files").mkdir(parents=True)
+        (folder / name / "files" / "21.png").write_bytes(
+            b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+        )
+        (folder / name / "Report.html").write_text(
+            WEB_PAGE.replace("logo.png", "files/21.png"), encoding="utf-8"
+        )
+    before = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*"))
+    tab._add_translate_paths([folder])
+    assert tab.translate_files_var.get() == "1 file(s): Exports (folder)"
+    assert {p.name for p in tab._outputs_of(folder)} == {
+        "Exports.html",
+        "Exports.ocr.txt",
+        "Exports.en.docx",
+        "Exports.en.html",
+        "pictures",
+        "Exports.en.txt",
+        "Exports.en.conversations.xlsx",
+    }
+    tab._translate_files_worker([folder], set())
+    _settle(root)
+    out = tmp_path / "Exports translation"
+    assert sorted(p.name for p in out.iterdir()) == [
+        "Exports.en.conversations.xlsx",
+        "Exports.en.docx",
+        "Exports.en.html",
+        "Exports.en.txt",
+        "Exports.html",
+        "Exports.ocr.txt",
+    ]
+    # The exports are as they were, and the pictures of each were found there.
+    assert sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*")) == before
+    assert handed == [
+        folder / "Chat 1" / "files" / "21.png",
+        folder / "Chat 2" / "files" / "21.png",
+    ]
+    copy = (out / "Exports.en.html").read_text(encoding="utf-8-sig")
+    # One list for the conversations of every export, each under its members.
+    assert "Conversations (4)" in copy
+    assert copy.count("&lt;ar: مرحبا&gt;") == 2
+    assert "<b>Conversation 3 of 4: owner_01, Karim Haddad</b>" in copy
+    assert '<img src="../Exports/Chat%202/files/21.png">' in copy
+    assert "Report 2 of 2 · Chat 2/Report.html · SHA-256 " in copy
+    assert _output(tab) == (
+        "Found:\n\nExports: 2 report(s) saved as web pages put together as "
+        "Exports.html. 2 foreign-language passage(s) in 2 of 4 conversation(s). "
+        "Translated 2 of Arabic. Pictures: 2 in the report's folder, 0 read, 0 "
+        "with foreign-language text. 2 small one(s) the page shows were not "
+        'read. Written to Exports.en.html, in the folder "Exports translation". '
+        "Left out of it: the Source Info block of 2 "
+        "message(s). It starts with a list of its 4 conversations, which is also "
+        "in Exports.en.conversations.xlsx."
+    )
+
+
+def test_pdfs_made_one_at_a_time_are_translated_as_one_pdf(
+    page, report_pdf, monkeypatch
+):
+    import shutil
+
+    from conftest import detect_test_languages
+
+    from litmus.side_by_side import translate_pages
+
+    pypdf = pytest.importorskip("pypdf")
+    tab, root, tmp_path, module = page
+    monkeypatch.setattr(
+        module,
+        "translate_pages",
+        functools.partial(
+            translate_pages,
+            detect=detect_test_languages,
+            translator_for=Fake,
+            software=[("LITMUS", "test")],
+        ),
+    )
+    tab._translate_lang_codes["Spanish"] = "es"
+    folder = tmp_path / "case" / "Exports"
+    for name in ("Chat 1", "Chat 2"):
+        (folder / name).mkdir(parents=True)
+        shutil.copyfile(report_pdf, folder / name / "Report.pdf")
+    assert [p.name for p in tab._outputs_of(folder)][:2] == [
+        "Exports.pdf",
+        "Exports.sources.txt",
+    ]
+    tab._translate_files_worker([folder], set())
+    _settle(root)
+    out = tmp_path / "case" / "Exports translation"
+    assert sorted(p.name for p in out.iterdir()) == [
+        "Exports.en.docx",
+        "Exports.en.pdf",
+        "Exports.en.txt",
+        "Exports.ocr.txt",
+        "Exports.pdf",
+        "Exports.sources.txt",
+    ]
+    assert sorted(p.name for p in folder.iterdir()) == ["Chat 1", "Chat 2"]
+    assert len(pypdf.PdfReader(str(out / "Exports.pdf")).pages) == 6
+    assert _output(tab) == (
+        "Found:\n\nExports: 2 PDF report(s) put together as Exports.pdf (which "
+        "pages are whose is in Exports.sources.txt). Foreign-language text on 4 "
+        "of 6 page(s). Translated 2 passage(s) of Spanish. No language pack for "
+        "French: marked, not translated. Written to Exports.en.pdf, in the folder "
+        '"Exports translation".'
+    )
 
 
 def test_a_new_copy_writes_the_translation_and_little_else(page, monkeypatch):
