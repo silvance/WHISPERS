@@ -1,10 +1,10 @@
 # WHISPERS — user guide
 
-WHISPERS turns recordings into text you can read, search and quote, works out
-who was speaking, and measures how similar a voice is to someone you already
-have a reference for. It also translates foreign-language documents, emails and
-chats into English, including forensic reports from Cellebrite and AXIOM, so
-you can see what needs a linguist.
+WHISPERS translates foreign-language documents, emails and chats into English,
+including forensic reports from Cellebrite and AXIOM, so you can see what
+needs a linguist. It also turns recordings into text you can read, search and
+quote, works out who was speaking, and measures how similar a voice is to
+someone you already have a reference for.
 
 Analysis happens entirely on the machine in front of you. Nothing is uploaded,
 no recording or transcript leaves the machine, and no cloud service is involved
@@ -112,8 +112,8 @@ of the window.
 ### Coming from Azhi or Sotto
 
 WHISPERS is the same tool under its first name, now an acronym: Workstation
-for Human-language Intelligence: Speech Processing, Exploitation, Reporting &
-Screening. It was called Azhi, and before that Sotto, for a while.
+for Human-language Intelligence: Screening, Processing, Exploitation,
+Reporting & Speech. It was called Azhi, and before that Sotto, for a while.
 [`name.md`](name.md) says why each word of the name is there.
 
 Nothing you saved is lost. The first time WHISPERS starts on a machine, it moves

@@ -21,7 +21,7 @@ from typing import Any, List, Optional
 # one thing this module exists to avoid.
 __all__ = ["main", "self_test", "verify_install", "score_test_set", "launch"]
 
-USAGE = """WHISPERS - offline audio analysis
+USAGE = """WHISPERS - offline translation and audio triage
 
   WHISPERS                  open the application
   WHISPERS --self-test      print what this copy can do, and exit
