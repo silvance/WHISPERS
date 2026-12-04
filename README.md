@@ -1,13 +1,17 @@
 # WHISPERS
 
-WHISPERS is an offline desktop application for transcribing recordings,
-working out who spoke when, and comparing a voice against reference profiles.
-It is built for investigative triage on air-gapped Windows and
-Linux machines: nothing it does reaches the network, and a voice comparison is a
-lead for an analyst to review - never an identification.
+WHISPERS is an offline desktop application for investigative triage of
+foreign-language material and of recordings. It translates forensic reports,
+chat exports, emails and scanned documents into English, showing which
+passages need a linguist. It also transcribes recordings, works out who spoke
+when, and compares a voice against reference profiles. It is built for
+air-gapped Windows and Linux machines: nothing it does reaches the network. A
+machine translation is for triage and never a certified translation, and a
+voice comparison is a lead for an analyst to review - never an identification.
 
-**WHISPERS: Workstation for Human-language Intelligence: Speech Processing, Exploitation, Reporting & Screening.** [`docs/name.md`](docs/name.md) says why each
-word is there.
+**WHISPERS: Workstation for Human-language Intelligence: Screening, Processing, Exploitation, Reporting & Speech.** [`docs/name.md`](docs/name.md) says why each
+word is there. It began as a transcription tool; most of its use is now
+translation, and the name and this account lead with what it is used for.
 
 > **Using it rather than building it?** [`docs/user-guide.md`](docs/user-guide.md)
 > is the guide for operators: what each page is for, in the order you would work

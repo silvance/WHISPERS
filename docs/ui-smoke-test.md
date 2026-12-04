@@ -38,14 +38,14 @@ which can be a different file on each run.
 
 - [ ] The window opens at a sensible size and can be resized down to its
       minimum (940×600) without controls being clipped or overlapping.
-- [ ] The header shows **WHISPERS**, "Offline audio analysis", the green
+- [ ] The header shows **WHISPERS**, "Offline translation and audio triage", the green
       **Local processing** marker, **Help** and **System status**.
 - [ ] The navigation rail lists only the pages this build supports. On a
       transcribe-only build (or `WHISPERS_MODE=transcribe`) the rail is absent
       and the Transcribe page fills the window.
 - [ ] Nothing renders as a pale box on the dark ground — text areas,
       scrollbars, tables and dialogs all take the application's own colours.
-- [ ] **Help** opens with what WHISPERS stands for: Workstation for Human-language Intelligence: Speech Processing, Exploitation, Reporting & Screening.
+- [ ] **Help** opens with what WHISPERS stands for: Workstation for Human-language Intelligence: Screening, Processing, Exploitation, Reporting & Speech.
 - [ ] On a machine that ran Azhi: the first launch moves `%APPDATA%\Azhi`
       to `%APPDATA%\WHISPERS` (`~/.config/azhi` to `~/.config/whispers`), and the
       speaker profiles, comparison history and operation profiles are all

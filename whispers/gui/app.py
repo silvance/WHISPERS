@@ -30,6 +30,7 @@ from ..resources import (
     find_ffmpeg,
 )
 from ..settings import SettingsError, load_settings, update_settings
+from ..version import TAGLINE
 from ..winapp import set_window_icon
 from .comparison_log_tab import ComparisonLogTab
 from .dialogs import active_window, present
@@ -216,9 +217,7 @@ class WhispersApp:
         titles = ttk.Frame(header, style=Style.HEADER)
         titles.pack(side="left")
         ttk.Label(titles, text="WHISPERS", style=Style.APP_TITLE).pack(anchor="w")
-        ttk.Label(titles, text="Offline audio analysis", style=Style.APP_SUBTITLE).pack(
-            anchor="w"
-        )
+        ttk.Label(titles, text=TAGLINE, style=Style.APP_SUBTITLE).pack(anchor="w")
 
         subtle_button(header, "System status", self._show_diagnostics).pack(
             side="right", padx=(SPACE_SM, 0)
@@ -331,9 +330,11 @@ class WhispersApp:
             "--------------------\n"
             "• Translate turns foreign-language text into English, offline.\n"
             "   English, names and numbers are left as written.\n"
-            "• For a Cellebrite or AXIOM report or a chat export (PDF), add it\n"
-            "   under Files with Side by side chosen: each page with foreign\n"
-            "   text comes out beside its English, the passages numbered.\n"
+            "• For a Cellebrite or AXIOM report or a chat export, add the PDF\n"
+            "   or the report saved as a web page under Files: each page or\n"
+            "   passage with foreign text comes out with its English, the\n"
+            "   passages numbered. A folder of chat text files is added with\n"
+            "   Add folder… and translated as one page.\n"
             "• Every translation is an unreviewed machine translation, for\n"
             "   triage. Have anything that matters translated by a linguist.\n"
             "\n"

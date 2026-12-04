@@ -583,3 +583,30 @@ def test_what_is_seldom_needed_is_under_advanced_options_on_every_page(app):
     everything = buttons_under(app.root)
     assert everything.count("Use a model folder…") == 1
     assert everything.count("Thresholds…") == 1
+
+
+def test_the_window_says_what_the_tool_is_for(app):
+    """Translation first: it is what the tool is mostly used for now."""
+    from whispers.version import FULL_NAME, TAGLINE
+
+    assert TAGLINE == "Offline translation and audio triage"
+    assert FULL_NAME == (
+        "Workstation for Human-language Intelligence: Screening, Processing, "
+        "Exploitation, Reporting & Speech"
+    )
+    # The letters still spell the name.
+    words = FULL_NAME.replace(":", "").replace(",", "").replace("&", "").split()
+    assert "".join(w[0] for w in words if w != "for") == "WHISPERS"
+
+    def labels(widget):
+        found = []
+        for child in widget.winfo_children():
+            try:
+                found.append(str(child.cget("text")))
+            except (tk.TclError, AttributeError):
+                pass
+            found += labels(child)
+        return found
+
+    shown = labels(app.root)
+    assert TAGLINE in shown and "Offline audio analysis" not in shown
