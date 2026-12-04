@@ -2,8 +2,8 @@ import math
 
 import pytest
 
-from whispers.diarization import SpeakerSegment
-from whispers.voiceprints import (
+from litmus.diarization import SpeakerSegment
+from litmus.voiceprints import (
     Voiceprint,
     best_match,
     centroid,

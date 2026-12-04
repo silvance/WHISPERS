@@ -6,7 +6,7 @@ import re
 import pytest
 from conftest import SPANISH, detect_test_languages
 
-from whispers import webreport
+from litmus import webreport
 
 # The start of a PNG file; what follows does not matter to anything but a
 # program that opens the picture.
@@ -235,7 +235,7 @@ def test_passages_are_numbered_down_the_page_and_names_are_left_alone(tmp_path):
         3,
         None,
         "Chinese 1, Arabic 1, Spanish 1",
-        "Report.en.html#whispers-c2",
+        "Report.en.html#litmus-c2",
     ]
     assert page.text_read().endswith(
         "[Picture 2: attachments/21.pic]\n会议改到星期五\nOK"
@@ -261,9 +261,9 @@ def test_the_copy_is_the_page_with_the_english_under_each_passage(tmp_path):
     # The English is inside the bubble, straight after what it translates.
     assert re.search(
         re.escape(f"<div>{CHINESE}")
-        + r'<br class="whispers-br"><span class="whispers-en" id="whispers-p2" '
+        + r'<br class="litmus-br"><span class="litmus-en" id="litmus-p2" '
         r'lang="en" title="Chinese: unreviewed machine translation">'
-        r'<span class="whispers-n">2</span>&lt;zh: [^<]+&gt;</span></div>',
+        r'<span class="litmus-n">2</span>&lt;zh: [^<]+&gt;</span></div>',
         copy,
     )
     # A line that says who is as it was.
@@ -278,9 +278,9 @@ def test_the_copy_is_the_page_with_the_english_under_each_passage(tmp_path):
     assert "<a href='#end'>" in copy and "<a href='https://example.org/a b'>" in copy
     # Under the picture: what it says, and the way to its own page.
     assert re.search(
-        r"thumb_21\.jpg\"></a><br class=\"whispers-br\"><span class=\"whispers-en\" "
-        r"id=\"whispers-pic2\"[^>]*><span class=\"whispers-n\">Picture 2</span>"
-        r"<span class=\"whispers-n\">3</span>&lt;zh: 会议改到星期五&gt; "
+        r"thumb_21\.jpg\"></a><br class=\"litmus-br\"><span class=\"litmus-en\" "
+        r"id=\"litmus-pic2\"[^>]*><span class=\"litmus-n\">Picture 2</span>"
+        r"<span class=\"litmus-n\">3</span>&lt;zh: 会议改到星期五&gt; "
         r"<a href=\"pictures/0002%2021\.pic\.html\">Open the picture",
         copy,
     )
@@ -288,10 +288,10 @@ def test_the_copy_is_the_page_with_the_english_under_each_passage(tmp_path):
     top = copy[copy.index("<body class='report'>") :]
     assert top.startswith("<body class='report'><style>")
     assert "<details open><summary>Conversations (2)</summary>" in copy
-    assert '<a href="#whispers-c2">周末爬山小组</a>' in copy
+    assert '<a href="#litmus-c2">周末爬山小组</a>' in copy
     assert re.search(
-        r'<span class="whispers-bar" id="whispers-c2"><b>Conversation 2 of 2</b>'
-        r'.*<a href="#whispers-c1">‹ Previous</a>.*List of conversations</a>'
+        r'<span class="litmus-bar" id="litmus-c2"><b>Conversation 2 of 2</b>'
+        r'.*<a href="#litmus-c1">‹ Previous</a>.*List of conversations</a>'
         r".*3 passage\(s\): Chinese 1, Arabic 1, Spanish 1</span><table class='conv'>",
         copy,
     )
@@ -332,7 +332,7 @@ def test_a_picture_with_text_gets_a_page_with_its_passages_marked(tmp_path):
     assert (
         '<td>会议改到星期五</td><td class="en">&lt;zh: 会议改到星期五&gt;</td>' in said
     )
-    assert '<a href="../Report.en.html#whispers-pic2">' in said
+    assert '<a href="../Report.en.html#litmus-pic2">' in said
     # Everything read from it is there, English too.
     assert "<pre>Meeting room B\n\n会议改到星期五</pre>" in said
     assert "SHA-256: " in said and "200 × 100 pixels" in said
@@ -354,9 +354,9 @@ def test_a_language_with_no_pack_is_marked_and_not_translated(tmp_path):
     webreport.write(done, out)
     copy = out.read_text(encoding="utf-8-sig")
     assert re.search(
-        r'<span class="whispers-en whispers-missing" id="whispers-p\d+" lang="en" '
+        r'<span class="litmus-en litmus-missing" id="litmus-p\d+" lang="en" '
         r'title="Arabic \(no language pack\): unreviewed machine translation">'
-        r'<span class="whispers-n">\d+</span>Arabic: not translated \(no language '
+        r'<span class="litmus-n">\d+</span>Arabic: not translated \(no language '
         r"pack\)</span>",
         copy,
     )
@@ -392,7 +392,7 @@ def test_pictures_are_read_at_their_own_size_and_one_bad_file_stops_nothing(
     tmp_path, monkeypatch
 ):
     Image = pytest.importorskip("PIL.Image")
-    from whispers import ocr
+    from litmus import ocr
 
     folder = tmp_path / "export"
     folder.mkdir()
@@ -446,7 +446,7 @@ def test_a_picture_named_pic_is_read_with_ocr_and_translated(tmp_path, monkeypat
     pytest.importorskip("PIL")
     from PIL import Image, ImageDraw, ImageFont
 
-    from whispers import ocr
+    from litmus import ocr
 
     if not ocr.ocr_available():
         pytest.skip("OCR is not available here")
@@ -476,7 +476,7 @@ def test_a_picture_named_pic_is_read_with_ocr_and_translated(tmp_path, monkeypat
 
 def test_the_word_table_says_where_each_passage_is(tmp_path):
     docx = pytest.importorskip("docx")
-    from whispers.export import web_report_docx
+    from litmus.export import web_report_docx
 
     page = webreport.read(report(tmp_path / "export"))
     page.pictures[1].paragraphs = [("会议改到星期五", (20, 10, 120, 40))]
@@ -710,13 +710,13 @@ def test_a_picture_with_nothing_to_translate_says_so_under_it(tmp_path):
     def under(name):
         return copy.split(f">{name}</a>", 1)[1].split("<a href=", 1)[0]
 
-    assert 'id="whispers-pic1"' in under("21.pic")
+    assert 'id="litmus-pic1"' in under("21.pic")
     assert "</span>no text was read from it.</span>" in under("21.pic")
     assert "the text read from it is not in another language." in under("22.pic")
     assert "</span>could not be read.</span>" in under("23.pic")
     # One that was not read at all, and one the page only shows, have none.
-    assert "whispers" not in under("24.pic")
-    assert copy.count("whispers-none") == 3 + 1  # three notes, and the style
+    assert "litmus" not in under("24.pic")
+    assert copy.count("litmus-none") == 3 + 1  # three notes, and the style
     # What was read can be looked at beside the picture.
     assert '<a href="pictures/0002%2022.pic.html">Open the picture with what' in copy
     assert [p.name for p in written] == ["Report.en.html", "0002 22.pic.html"]

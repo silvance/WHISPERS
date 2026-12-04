@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from whispers import playback
-from whispers.playback import (
+from litmus import playback
+from litmus.playback import (
     PlaybackError,
     SegmentPlayer,
     _player_args,
@@ -82,7 +82,7 @@ def test_every_offered_speed_is_within_what_ffmpeg_accepts():
 
 
 def _real_ffmpeg():
-    from whispers.resources import find_ffmpeg
+    from litmus.resources import find_ffmpeg
 
     return find_ffmpeg()
 

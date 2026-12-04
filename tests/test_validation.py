@@ -10,8 +10,8 @@ import json
 
 import pytest
 
-from whispers import validation
-from whispers.validation import (
+from litmus import validation
+from litmus.validation import (
     CorpusItem,
     EmbeddedItem,
     OperatingPoint,

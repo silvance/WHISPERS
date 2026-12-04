@@ -2,9 +2,9 @@ import importlib.util
 
 import pytest
 
-from whispers import translation
-from whispers.documents import Section
-from whispers.translation import detect_language, translate_document
+from litmus import translation
+from litmus.documents import Section
+from litmus.translation import detect_language, translate_document
 
 
 def test_chunk_text_rejoins_and_bounds():
@@ -181,7 +181,7 @@ def test_rendered_text_keeps_emails_apart_and_lists_what_was_left_out():
 
 
 def test_exported_emails_are_listed_and_shown_without_their_headers():
-    from whispers.documents import parse_pages
+    from litmus.documents import parse_pages
 
     pages = [
         "Emails (2)\n#: 1\nFrom: 王伟 <w@163.com>\nTo: John <j@example.com>\n"
@@ -320,7 +320,7 @@ def test_an_english_chat_is_not_flagged_even_with_a_language_chosen():
 
 @pytest.mark.skipif(not _HAS_LANGDETECT, reason="langdetect not installed")
 def test_the_detector_can_weigh_a_few_languages_against_one_another():
-    from whispers.translation import detect_language_scores
+    from litmus.translation import detect_language_scores
 
     (best, _), *_ = detect_language_scores("te llamo luego", ["en", "es"])
     assert best == "es"

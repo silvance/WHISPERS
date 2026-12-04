@@ -4,8 +4,8 @@ import pytest
 from conftest import make_chats
 from test_conversations import HANS, LENA, _triage
 
-from whispers import bookmarks
-from whispers.side_by_side import list_places, write_pdf
+from litmus import bookmarks
+from litmus.side_by_side import list_places, write_pdf
 
 pypdf = pytest.importorskip("pypdf")
 

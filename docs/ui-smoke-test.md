@@ -1,9 +1,9 @@
-# WHISPERS UI smoke test
+# LITMUS UI smoke test
 
 Automated checks cannot prove a graphical interface is right. `pytest`, `ruff`
 and `mypy` say the code is sound; only a person at the window can say whether
 the screen explains itself. This is the list to work through before a build
-goes out, and after any change to `whispers/gui/`.
+goes out, and after any change to `litmus/gui/`.
 
 Run it on the deployment machine if you can — Windows scaling and the platform
 font change spacing, and that is exactly what this list is for.
@@ -14,8 +14,8 @@ Do this first, on the machine that will actually run it, and before reading any
 traceback. A bundle damaged in transit fails at whichever file it reaches first,
 which can be a different file on each run.
 
-- [ ] From a terminal in the extracted folder, `WHISPERS --verify`
-      (`WHISPERS.exe --verify` on Windows) reports that the copy matches the build
+- [ ] From a terminal in the extracted folder, `LITMUS --verify`
+      (`LITMUS.exe --verify` on Windows) reports that the copy matches the build
       and exits 0.
 - [ ] If it names missing, altered or unreadable files, the copy is the problem
       and not the software. Extract the archive again with 7-Zip rather than
@@ -24,7 +24,7 @@ which can be a different file on each run.
       media; and check whether a scanner has quarantined anything.
 - [ ] If it reports that there is no inventory to check against, the bundle
       predates this check - rebuild before deploying.
-- [ ] `WHISPERS --self-test` then prints the report and exits 0, naming the build
+- [ ] `LITMUS --self-test` then prints the report and exits 0, naming the build
       ID and commit and listing the models actually bundled.
 - [ ] In that report, **Diarization: pyannote model cache** reads
       `bundled and readable` - not merely `bundled`. A cache can hold every
@@ -38,16 +38,25 @@ which can be a different file on each run.
 
 - [ ] The window opens at a sensible size and can be resized down to its
       minimum (940×600) without controls being clipped or overlapping.
-- [ ] The header shows **WHISPERS**, "Offline translation and audio triage", the green
+- [ ] The header shows **LITMUS**, "Offline translation and audio triage", the green
       **Local processing** marker, **Help** and **System status**.
 - [ ] The navigation rail lists only the pages this build supports. On a
-      transcribe-only build (or `WHISPERS_MODE=transcribe`) the rail is absent
+      transcribe-only build (or `LITMUS_MODE=transcribe`) the rail is absent
       and the Transcribe page fills the window.
 - [ ] Nothing renders as a pale box on the dark ground — text areas,
       scrollbars, tables and dialogs all take the application's own colours.
-- [ ] **Help** opens with what WHISPERS stands for: Workstation for Human-language Intelligence: Screening, Processing, Exploitation, Reporting & Speech.
+- [ ] **Help** opens with what LITMUS stands for: Language Intelligence Triage: Multilingual Understanding & Screening.
+- [ ] On a machine that ran WHISPERS: the first launch moves
+      `%APPDATA%\WHISPERS` to `%APPDATA%\LITMUS`. Speaker profiles,
+      comparison history and saved settings are all there, and a project
+      saved as `.whispers.json` opens from **Open project…**.
+- [ ] On a machine with WHISPERS installed by its Setup: `LITMUS-Setup.exe`
+      says it replaces the copy installed now. Afterwards the Start menu has
+      **LITMUS** and no **WHISPERS**, Windows lists one program (LITMUS),
+      and the program folder holds `LITMUS.exe` and no `WHISPERS.exe`. With
+      WHISPERS still open, Setup asks for it to be closed first.
 - [ ] On a machine that ran Azhi: the first launch moves `%APPDATA%\Azhi`
-      to `%APPDATA%\WHISPERS` (`~/.config/azhi` to `~/.config/whispers`), and the
+      to `%APPDATA%\LITMUS` (`~/.config/azhi` to `~/.config/litmus`), and the
       speaker profiles, comparison history and operation profiles are all
       there. A `.azhi.json` project opens from **Open project…**.
 
@@ -586,9 +595,9 @@ recording containing that person speaking for more than three seconds.
       page gives the `.html` file's SHA-256 and a line "Printed as pages by
       Microsoft Edge <version>" with the printed PDF's SHA-256. With the
       network cable out the result is the same. Afterwards `%TEMP%` holds
-      no folder starting `whispers-browser-`.
-- [ ] A web page as a PDF without a browser: set `WHISPERS_BROWSER` to a
-      file that does not exist, start WHISPERS and batch the same page with
+      no folder starting `litmus-browser-`.
+- [ ] A web page as a PDF without a browser: set `LITMUS_BROWSER` to a
+      file that does not exist, start LITMUS and batch the same page with
       the box ticked. `Report.en.html` is written, and Result says no
       browser was found.
 - [ ] A folder of chat text files: press **Add folder…** and choose a
@@ -606,15 +615,15 @@ recording containing that person speaking for more than three seconds.
       a copy with no saved settings, only **A text listing of the
       passages**, **List the conversations** and **Leave the source file
       lines out** are ticked. A box ticked there is still ticked after
-      WHISPERS is closed and started again.
+      LITMUS is closed and started again.
 - [ ] Where the files go: batch two PDFs from one folder. Each gets a folder
       of its own beside it, `<name> translation`, holding everything written
       for it; nothing else is added beside the originals. With **A Word
       copy**, **A text listing** and **The text as it was read** cleared, a
       side-by-side run leaves only `<name>.en.pdf` in the folder. The three
-      boxes are remembered after closing and reopening WHISPERS.
+      boxes are remembered after closing and reopening LITMUS.
 - [ ] The PDF output choice and both conversation boxes are remembered after
-      closing and reopening WHISPERS.
+      closing and reopening LITMUS.
 - [ ] Side by side, page geometry: batch a report with landscape pages (wide
       tables). Each page comes out the right way up, and every highlight sits
       on the text it marks.
@@ -652,7 +661,7 @@ looks like the application has frozen on two. Do this with the main window on
 the secondary screen, and again with it on a monitor placed to the *left* of
 the primary one if the office has such a setup.
 
-- [ ] Move the WHISPERS window to the second screen. Add a recording on the
+- [ ] Move the LITMUS window to the second screen. Add a recording on the
       Speaker Profiles page: **Which speech is the subject?** opens on that
       screen, over the window — not on the primary screen, and not behind
       whatever else is open there.

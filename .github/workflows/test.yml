@@ -41,7 +41,7 @@ jobs:
       - name: mypy
         run: |
           pip install --upgrade mypy
-          mypy whispers
+          mypy litmus
   tests:
     needs: pre-commit
     # 24.04: ubuntu-latest (26.04) has no Python 3.9 build for setup-python.
@@ -61,7 +61,7 @@ jobs:
       - run: pytest --durations=10 -q
 
   # A report saved as a web page is printed as pages by the browser on the
-  # machine, which on the machines WHISPERS runs on is Microsoft Edge. That
+  # machine, which on the machines LITMUS runs on is Microsoft Edge. That
   # can only be shown on Windows, with Edge: this runs the one test that asks
   # a real browser to print a page, and fails if none is found.
   web-page-windows:
@@ -75,7 +75,7 @@ jobs:
       - run: pip install ".[dev]" -c packaging/lockfile.txt pypdfium2 pillow
       - name: Print a page with Edge and read it back
         env:
-          WHISPERS_REQUIRE_BROWSER: "1"
+          LITMUS_REQUIRE_BROWSER: "1"
         run: pytest tests/test_webpage.py -q -s
 
   # Stable aggregate check to require in branch protection. Because it depends on

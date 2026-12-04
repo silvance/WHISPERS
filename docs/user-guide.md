@@ -1,6 +1,6 @@
-# WHISPERS — user guide
+# LITMUS — user guide
 
-WHISPERS translates foreign-language documents, emails and chats into English,
+LITMUS translates foreign-language documents, emails and chats into English,
 including forensic reports from Cellebrite and AXIOM, so you can see what
 needs a linguist. It also turns recordings into text you can read, search and
 quote, works out who was speaking, and measures how similar a voice is to
@@ -43,12 +43,12 @@ background and follows the order you would actually work in.
 
 ### Installing on Windows
 
-WHISPERS comes as **WHISPERS-Setup.exe**. A build with the large models also
-has files named `WHISPERS-Setup-1.bin`, `WHISPERS-Setup-2.bin` and so on:
+LITMUS comes as **LITMUS-Setup.exe**. A build with the large models also
+has files named `LITMUS-Setup-1.bin`, `LITMUS-Setup-2.bin` and so on:
 keep them all in one folder with Setup, or Setup will ask for them.
 
-1. Run **WHISPERS-Setup.exe**. It needs an administrator, because it installs
-   for everyone who uses the machine, in `C:\Program Files\WHISPERS`.
+1. Run **LITMUS-Setup.exe**. It needs an administrator, because it installs
+   for everyone who uses the machine, in `C:\Program Files\LITMUS`.
 2. Windows may show **Windows protected your PC**, because Setup is not
    signed. On a machine you administer, **More info** then **Run anyway**
    continues. On a managed machine, give Setup to whoever installs software
@@ -58,25 +58,25 @@ keep them all in one folder with Setup, or Setup will ask for them.
    to the machine is the usual cause: copy the Setup files again and run it
    again.
 
-After that WHISPERS is in the Start menu, and typing its name in Windows
+After that LITMUS is in the Start menu, and typing its name in Windows
 search finds it. Setup fetches nothing: it works with no network.
 
-**Updating.** Run the newer **WHISPERS-Setup.exe**. It replaces the installed
+**Updating.** Run the newer **LITMUS-Setup.exe**. It replaces the installed
 copy: there is nothing to delete or extract first. Its last page before it
-starts names the build it installs and the one it replaces. Close WHISPERS
+starts names the build it installs and the one it replaces. Close LITMUS
 first; Setup will not replace it while it is open, so a job that is running
 is never cut off.
 
 **What an update keeps.** Your settings, speaker profiles, operation profiles
 and comparison records are not in the program's folder. They are in your own
-`AppData\Roaming\WHISPERS` folder, and Setup never touches them, when
+`AppData\Roaming\LITMUS` folder, and Setup never touches them, when
 updating or when removing the program.
 
-**Removing it.** **Settings → Apps → Installed apps → WHISPERS → Uninstall**.
-The program and its models go; what is in `AppData\Roaming\WHISPERS` stays.
+**Removing it.** **Settings → Apps → Installed apps → LITMUS → Uninstall**.
+The program and its models go; what is in `AppData\Roaming\LITMUS` stays.
 
 There is also a copy that needs no installing: a folder to extract and run
-`WHISPERS.exe` from, on Windows or Linux. Use that where nothing can be
+`LITMUS.exe` from, on Windows or Linux. Use that where nothing can be
 installed.
 
 ### Checking the copy you have
@@ -86,17 +86,17 @@ archive, do it once, on the machine that will run it, before anything else. A
 bundle damaged in transit fails in confusing ways, and it is worth ruling out
 first.
 
-Open a terminal in the program's folder (`C:\Program Files\WHISPERS` for an
+Open a terminal in the program's folder (`C:\Program Files\LITMUS` for an
 installed copy) and run:
 
 ```
-WHISPERS.exe --verify
+LITMUS.exe --verify
 ```
 
 It should report that the copy matches the build. Then:
 
 ```
-WHISPERS.exe --self-test
+LITMUS.exe --self-test
 ```
 
 This prints what this copy can actually do. Read two lines in particular:
@@ -109,19 +109,26 @@ This prints what this copy can actually do. Read two lines in particular:
 You can see the same report any time from **System status** in the top-right
 of the window.
 
-### Coming from Azhi or Sotto
+### Coming from WHISPERS, Azhi or Sotto
 
-WHISPERS is the same tool under its first name, now an acronym: Workstation
-for Human-language Intelligence: Screening, Processing, Exploitation,
-Reporting & Speech. It was called Azhi, and before that Sotto, for a while.
+LITMUS is the same tool under a new name: Language Intelligence Triage:
+Multilingual Understanding & Screening. It was called WHISPERS until
+another tool turned out to be named WHISPR, and Azhi and Sotto before that.
 [`name.md`](name.md) says why each word of the name is there.
 
-Nothing you saved is lost. The first time WHISPERS starts on a machine, it moves
-the Azhi (or Sotto) settings folder across, with its speaker profiles,
-comparison history and operation profiles. Projects saved as `.azhi.json` or
-`.sotto.json`, and profiles exported under the old names, still open from the
-usual buttons. Recordings and transcripts are untouched, wherever you keep
-them; live recordings already in `Azhi recordings` stay there.
+Nothing you saved is lost. The first time LITMUS starts on a machine, it moves
+the WHISPERS (or Azhi, or Sotto) settings folder across, with its speaker
+profiles, comparison history and operation profiles. Projects saved as
+`.whispers.json`, `.azhi.json` or `.sotto.json`, and profiles exported under
+the old names, still open from the usual buttons. Recordings and transcripts
+are untouched, wherever you keep them; live recordings already in `WHISPERS
+recordings` stay there.
+
+If WHISPERS was installed with its Setup, run `LITMUS-Setup.exe` over it. It
+replaces that copy, removes the WHISPERS shortcuts and keeps everything you
+saved. The program stays in the folder it was installed in, which is still
+named `Program Files\WHISPERS`; uninstall WHISPERS first if you want the
+folder named LITMUS too.
 
 ### The window
 
@@ -571,7 +578,7 @@ Under the transcript:
   which settings, and a fingerprint of the source file. This is the one to
   export when the result may be questioned later.
 - **Save project…** — writes everything, including your speaker names and
-  corrections, to a `.whispers.json` file. **Open project…** brings it back so
+  corrections, to a `.litmus.json` file. **Open project…** brings it back so
   you can carry on in a later session.
 
 Save a project whenever you have put real work into corrections. Re-doing them
@@ -765,7 +772,7 @@ whole selection, which averages them, so read the pattern, not one bar:
 
 - **Bars at about the same height** — the speech you selected behaves like
   one voice throughout.
-- **One bar well apart from the rest** — WHISPERS names it under the strip
+- **One bar well apart from the rest** — LITMUS names it under the strip
   (0.15 or more from the typical window). Click it to listen: a second voice,
   or a burst of noise, in one window moves the whole score.
 - **Bars that wander** — the selection may hold more than one person; check
@@ -790,7 +797,7 @@ How the questioned recording and the reference samples were made, side by
 side: how much speech each has, the **frequency range** (how high the sound
 reaches: about 4 kHz or less through a telephone line, 7–8 kHz from a good
 recording), how far the speech stands above the background, and clipping.
-WHISPERS points out the differences that matter: a telephone recording against a
+LITMUS points out the differences that matter: a telephone recording against a
 full-band reference, much more background noise on one side, clipping, or
 under 10 seconds of questioned speech.
 
@@ -815,7 +822,7 @@ its SHA-256, the models, the thresholds, and the caveats. The open transcript
 is attached only when it is of that same recording.
 
 **Export session report…** writes every comparison and search made on this
-page since WHISPERS opened, in order. **Start a new session report** begins
+page since LITMUS opened, in order. **Start a new session report** begins
 that list again; it does not touch Comparison History, which keeps every
 record.
 
@@ -891,7 +898,7 @@ transcription**.
 
 - **Everything it hears is kept.** A microphone's audio exists nowhere else, so
   the whole recording is saved as a WAV file in **Keep recordings in** (your
-  Documents folder's *WHISPERS recordings*, unless you choose another), named
+  Documents folder's *LITMUS recordings*, unless you choose another), named
   after the time it started. It is saved as the microphone sent it, not
   reduced to what the live transcription uses.
 - **While it records**, a red line under the buttons names the microphone and
@@ -917,7 +924,7 @@ The Live page does not keep a stream's audio. For a transcript you need to rely
 on, record the stream as well, and transcribe the recording on the Transcribe
 page afterwards: that hears all of it at once.
 
-A stream is the one thing in WHISPERS that uses the network, and only where you
+A stream is the one thing in LITMUS that uses the network, and only where you
 tell it to: it reads the **Stream URL** you give it, or waits for an incoming
 connection when you ask this PC to host. Nothing is sent out, and the
 transcription itself still happens here. On a machine that is meant to stay
@@ -1058,7 +1065,7 @@ Each PDF gets these files, in its folder (see
   - what the file was (its name and SHA-256);
   - which languages were found, on which pages;
   - what could not be translated;
-  - which versions of WHISPERS, Argos and the language packs made the
+  - which versions of LITMUS, Argos and the language packs made the
     translation.
 
   Then comes each original page that has foreign-language text, unchanged on
@@ -1081,7 +1088,7 @@ in the original script shows as `[?]`; the Word copy shows every character.
 A report of a phone's chats prints one conversation after another, often over
 thousands of pages. Each conversation starts with a box that names its
 participants, and nothing else in the file says where one ends and the next
-begins. WHISPERS finds each of those boxes by its **Participants:** line, the
+begins. LITMUS finds each of those boxes by its **Participants:** line, the
 way Cellebrite prints it whichever app the chat is from, and takes everything
 up to the next box as that conversation.
 
@@ -1140,7 +1147,7 @@ Worth knowing:
 - A file with fewer than two such boxes is written as usual. If you asked
   for each conversation on its own, Result says none were found.
 - A report that names the participants some other way is not split. Tell
-  whoever maintains WHISPERS what the box looks like.
+  whoever maintains LITMUS what the box looks like.
 - If **System status** shows **PDF bookmarks (pypdf)** as not installed, the
   list is there without bookmarks and without rows that can be clicked.
 
@@ -1155,7 +1162,7 @@ the only copy from which a picture a message carried can be opened.
 The HTML export is a folder: `Report.html`, and beside it the folders its
 pictures and attachments are in (`attachments`, `icons`, `party_photos`,
 `resources`). **Leave the page in its folder**, and add `Report.html` under
-**Files** as you would a PDF. WHISPERS follows the page's own links to the
+**Files** as you would a PDF. LITMUS follows the page's own links to the
 files beside it; there is nothing else to add.
 
 With **Side by side** chosen, a folder `Report translation` is written
@@ -1181,7 +1188,7 @@ changed. It holds:
   with its tick box. The passages have the same numbers in all of them.
 
 The top of `Report.en.html` records what the file was (its name and
-SHA-256), what was found, and which versions of WHISPERS, Argos, the
+SHA-256), what was found, and which versions of LITMUS, Argos, the
 language packs and Tesseract made the translation.
 
 Keep the folder where it is. The copy shows the report's pictures and
@@ -1195,7 +1202,7 @@ a PDF.
 #### The pictures of a web page
 
 A message's picture is shown in the report as a thumbnail, too small to
-read, with a link to the file in `attachments`. WHISPERS reads the file
+read, with a link to the file in `attachments`. LITMUS reads the file
 itself at its full size, with OCR, and translates what it says with the
 rest of the report.
 
@@ -1253,7 +1260,7 @@ start with. The copy is then written without them:
 - They are left out only where they are plainly what they are: the words
   **Source Info:** under a message, or **Source file:** in a box, followed
   by files of the extraction. Anything else is left as it is, so a block
-  set out in a way WHISPERS does not know stays in the copy.
+  set out in a way LITMUS does not know stays in the copy.
 
 Clear the box to have the copy hold all of it, as the report does. It has
 no effect on a web page written as a PDF, which is the page as the browser
@@ -1294,7 +1301,7 @@ opening a window, and that PDF is translated like any other:
   report makes a large page, which a browser opens slowly.
 - A page that builds what it shows with a script has little text to find.
   **Result** says so; print that one as a PDF instead.
-- Anything the page asks for from the internet is not fetched by WHISPERS.
+- Anything the page asks for from the internet is not fetched by LITMUS.
   Opened in a browser on a machine with a network, the copy asks for what
   the original asks for, no more.
 - An HTML file can be edited, like a Word one. The copy is for reading and
@@ -1522,16 +1529,16 @@ rules out half the possibilities in one look.
 | Two people came out as five | **Redo speaker separation…** with the right count. Next time, set the count before running. |
 | A model is not in this build | **System status** lists the ones that are. Pick one of those. |
 | It looks like it has frozen | Look for a dialog waiting for an answer — including on your other monitor. |
-| Odd failures, files that will not open | Run `WHISPERS.exe --verify`. A bundle damaged in transit fails differently every run. |
-| Setup says WHISPERS is running | Close WHISPERS, wait for any job in it to finish first, then continue. Setup does not replace or remove the program while it is open. |
-| Setup asks for a disk or a `.bin` file | The `WHISPERS-Setup-N.bin` files must be in the same folder as `WHISPERS-Setup.exe`. Copy them all across and run Setup again. |
+| Odd failures, files that will not open | Run `LITMUS.exe --verify`. A bundle damaged in transit fails differently every run. |
+| Setup says LITMUS is running | Close LITMUS, wait for any job in it to finish first, then continue. Setup does not replace or remove the program while it is open. |
+| Setup asks for a disk or a `.bin` file | The `LITMUS-Setup-N.bin` files must be in the same folder as `LITMUS-Setup.exe`. Copy them all across and run Setup again. |
 | A scanned page translates as nonsense | Choose its language under **From** on the Translate page and run it again. |
 | A chat you know has Spanish (or another Latin-letter language) shows little or none | Choose that language under **From** and run it again. Short messages are only caught once the tool knows to look for the language. |
 | The first page says pictures were not read | Under **Advanced options**, tick **Read the text in every picture, small ones too (slower)** and run it again, or open those pages in the original. |
-| A chat export was not split into conversations | Its conversations are found by the **Participants:** line of the box each starts with. A report laid out another way is written as one file; say what its box looks like to whoever maintains WHISPERS. |
+| A chat export was not split into conversations | Its conversations are found by the **Participants:** line of the box each starts with. A report laid out another way is written as one file; say what its box looks like to whoever maintains LITMUS. |
 | The PDF has a list of conversations but no bookmarks | **System status** shows whether **PDF bookmarks (pypdf)** is in this copy. If it is, Result says why they could not be added. |
 | A PDF report shows chat bubbles with no message in them | Try **Extract from image/PDF…** on it: the text may be in the file all the same. If it is not, save the report from Cellebrite as HTML and add that file instead. See [A report saved as a web page](#a-report-saved-as-a-web-page). |
-| The copy of a web page still has the Source Info blocks or the Source file lines, or some of them | The box **Leave the source file lines out of the copy of a web page** (Advanced options) is cleared, or the report sets them out in a way WHISPERS does not take for one (it leaves in anything it is not sure of). The top of the copy says how many were left out. |
+| The copy of a web page still has the Source Info blocks or the Source file lines, or some of them | The box **Leave the source file lines out of the copy of a web page** (Advanced options) is cleared, or the report sets them out in a way LITMUS does not take for one (it leaves in anything it is not sure of). The top of the copy says how many were left out. |
 | The copy of a web page has no pictures or looks unstyled | It was moved out of the export folder. Put the `<name> translation` folder back beside the page it was made from. |
 | A picture in a web page was not translated | The grey line under its thumbnail says why: no text was read from it, what was read is not in another language, or it could not be read. A picture with no line under it is one the page only shows small (a thumbnail with no link to the file): tick **Read the text in every picture, small ones too** (Advanced options). OCR misses some print, pale print and print on photographs most of all. |
 | A web page asked for as a PDF came out as a copy of the page | **Result** says why: no browser was found (Microsoft Edge or Google Chrome), or the browser did not print it. A machine's policy can stop a browser printing without a window; whoever looks after the machine can say. |
@@ -1553,7 +1560,7 @@ not stuck.
 
 This section is the most important one in this guide.
 
-> Speaker similarity results produced by WHISPERS are investigative indicators
+> Speaker similarity results produced by LITMUS are investigative indicators
 > intended to support lead development and analyst review. They are not
 > forensic speaker identification, are not a biometric probability of identity,
 > and should not be treated as proof that two recordings contain the same
@@ -1580,7 +1587,7 @@ In practice:
 - **A machine translation is for triage, not a translation of record.** Use it
   to find what is in a foreign language and what needs attention. Have
   anything you will quote, rely on or file translated by a qualified,
-  court-certified linguist. Every translation WHISPERS writes says so.
+  court-certified linguist. Every translation LITMUS writes says so.
 - **The transcript is a draft until you have checked it.** The tool is good,
   and on bad audio it still guesses. Anything you are going to rely on — a
   quote, a name, a number, a time — should be listened to before it leaves

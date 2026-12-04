@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from whispers import webpage
-from whispers.transcription import CancelledError
+from litmus import webpage
+from litmus.transcription import CancelledError
 
 # A made-up page set out as a chat report sets one out.
 PAGE = """<!DOCTYPE html>
@@ -193,15 +193,14 @@ def test_a_browser_that_does_not_finish_is_stopped(tmp_path):
 
 @pytest.mark.skipif(
     not (
-        os.environ.get("WHISPERS_REQUIRE_BROWSER")
-        or os.environ.get(webpage.ENV_BROWSER)
+        os.environ.get("LITMUS_REQUIRE_BROWSER") or os.environ.get(webpage.ENV_BROWSER)
     ),
-    reason="needs a real browser: set WHISPERS_REQUIRE_BROWSER=1 or WHISPERS_BROWSER",
+    reason="needs a real browser: set LITMUS_REQUIRE_BROWSER=1 or LITMUS_BROWSER",
 )
 def test_a_real_browser_prints_a_page_that_reads_as_the_report_did(tmp_path):
     """Run where a browser is known to be: the Windows job, with Edge."""
     pytest.importorskip("pypdfium2")
-    from whispers.passages import read_pdf
+    from litmus.passages import read_pdf
 
     page = tmp_path / "made-up chat.html"
     page.write_text(PAGE, encoding="utf-8")

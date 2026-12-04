@@ -46,9 +46,9 @@ class InlineThread:
 
 @pytest.fixture
 def page(tmp_path, monkeypatch):
-    from whispers.gui import translate_tab
-    from whispers.gui.theme import init_theme
-    from whispers.translation import translate_document
+    from litmus.gui import translate_tab
+    from litmus.gui.theme import init_theme
+    from litmus.translation import translate_document
 
     monkeypatch.setattr(
         translate_tab,
@@ -76,7 +76,7 @@ def page(tmp_path, monkeypatch):
             "Chinese": "zh",
         }
         tab.translate_from_var.set(translate_tab.AUTO_DETECT_LABEL)
-        # Every copy a test can look for; a new copy of WHISPERS writes fewer
+        # Every copy a test can look for; a new copy of LITMUS writes fewer
         # (see test_a_new_copy_writes_the_translation_and_little_else).
         assert not tab.word_copy_var.get() and not tab.extracted_text_var.get()
         tab.word_copy_var.set(True)
@@ -266,7 +266,7 @@ def test_what_a_file_would_write_follows_what_was_asked_for(page):
 def test_a_batch_pdf_is_written_side_by_side(page, report_pdf, monkeypatch):
     from conftest import detect_test_languages
 
-    from whispers.side_by_side import translate_pages
+    from litmus.side_by_side import translate_pages
 
     tab, root, _, module = page
     monkeypatch.setattr(
@@ -276,7 +276,7 @@ def test_a_batch_pdf_is_written_side_by_side(page, report_pdf, monkeypatch):
             translate_pages,
             detect=detect_test_languages,
             translator_for=Fake,
-            software=[("WHISPERS", "test")],
+            software=[("LITMUS", "test")],
         ),
     )
     tab._translate_lang_codes["Spanish"] = "es"
@@ -358,7 +358,7 @@ def test_the_other_copies_are_written_when_the_pdf_cannot_be(
 ):
     from conftest import detect_test_languages
 
-    from whispers.side_by_side import translate_pages
+    from litmus.side_by_side import translate_pages
 
     tab, root, _, module = page
     monkeypatch.setattr(
@@ -368,7 +368,7 @@ def test_the_other_copies_are_written_when_the_pdf_cannot_be(
             translate_pages,
             detect=detect_test_languages,
             translator_for=Fake,
-            software=[("WHISPERS", "test")],
+            software=[("LITMUS", "test")],
         ),
     )
 
@@ -398,7 +398,7 @@ def test_the_other_copies_are_written_when_the_pdf_cannot_be(
 def _stand_in_translation(module, monkeypatch):
     from conftest import detect_test_languages
 
-    from whispers.side_by_side import translate_pages
+    from litmus.side_by_side import translate_pages
 
     monkeypatch.setattr(
         module,
@@ -407,7 +407,7 @@ def _stand_in_translation(module, monkeypatch):
             translate_pages,
             detect=detect_test_languages,
             translator_for=Fake,
-            software=[("WHISPERS", "test")],
+            software=[("LITMUS", "test")],
         ),
     )
 
@@ -536,7 +536,7 @@ WEB_PAGE = (
 
 
 def _stand_in_web_translation(module, monkeypatch):
-    from whispers import webreport
+    from litmus import webreport
 
     monkeypatch.setattr(
         module.webreport,
@@ -599,10 +599,10 @@ def test_a_report_saved_as_a_web_page_is_copied_with_its_english_in_it(
     copy = (folder / "chat.en.html").read_text(encoding="utf-8-sig")
     # The page as it was, the English under what it translates, and every
     # address in it leading back to where the page is.
-    assert '<span class="whispers-n">1</span>&lt;ar: مرحبا&gt;</span></div>' in copy
+    assert '<span class="litmus-n">1</span>&lt;ar: مرحبا&gt;</span></div>' in copy
     assert "<div>From: 20481375 Karim Haddad</div>" in copy
     assert '<img src="../logo.png">' in copy
-    assert 'id="whispers-c2"' in copy and "Conversations (2)" in copy
+    assert 'id="litmus-c2"' in copy and "Conversations (2)" in copy
     # Without the files the message was read from, which the box is ticked for.
     assert "chats.db" not in copy and "<div class='src'>" not in copy
     listing = (folder / "chat.en.txt").read_text(encoding="utf-8")
@@ -642,7 +642,7 @@ def test_a_report_saved_as_a_web_page_is_copied_with_its_english_in_it(
 def test_a_web_page_is_printed_as_a_pdf_when_that_is_asked_for(
     page, report_pdf, monkeypatch
 ):
-    from whispers.side_by_side import sha256_of
+    from litmus.side_by_side import sha256_of
 
     tab, root, tmp_path, module = page
     _stand_in_translation(module, monkeypatch)
@@ -765,7 +765,7 @@ def test_a_folder_of_chat_text_files_is_translated_as_one_page(page, monkeypatch
     together = (out / "chats.html").read_text(encoding="utf-8-sig")
     assert "<div><b>File:</b> chat-2.txt</div>" in together
     copy = (out / "chats.en.html").read_text(encoding="utf-8-sig")
-    assert '<span class="whispers-n">1</span>&lt;ar: مرحبا&gt;</span></div>' in copy
+    assert '<span class="litmus-n">1</span>&lt;ar: مرحبا&gt;</span></div>' in copy
     assert "Conversations (2)" in copy and "<td>chat-1.txt</td>" in copy
     assert _output(tab) == (
         "Found:\n\nchats: 2 text file(s) put together as chats.html. 1 "
@@ -791,7 +791,7 @@ def test_a_folder_of_chat_text_files_is_translated_as_one_page(page, monkeypatch
 
 
 def test_a_new_copy_writes_the_translation_and_little_else(page, monkeypatch):
-    """What is ticked as WHISPERS arrives, and where the rest is kept."""
+    """What is ticked as LITMUS arrives, and where the rest is kept."""
     tab, root, tmp_path, module = page
     tab.apply_settings({})
     assert tab.get_settings() == {

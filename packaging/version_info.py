@@ -1,4 +1,4 @@
-"""Write the details Windows shows for WHISPERS.exe: its name and version.
+"""Write the details Windows shows for LITMUS.exe: its name and version.
 
 Without them the file's Properties are blank, Task Manager shows the file
 name for a description, and the list of installed programs has no version to
@@ -7,7 +7,7 @@ show. PyInstaller reads them from a file in a format of its own
 
     python packaging/version_info.py OUT.txt [--build-id ID]
 
-The numbered version is the program's (``whispers.version``). The build is
+The numbered version is the program's (``litmus.version``). The build is
 named beside it in the product version, as it is everywhere else: two builds
 of one version are different software.
 """
@@ -22,7 +22,7 @@ from typing import List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from whispers.version import NAME, __version__  # noqa: E402
+from litmus.version import NAME, __version__  # noqa: E402
 
 LICENCE = Path(__file__).resolve().parent.parent / "LICENSE"
 

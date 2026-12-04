@@ -1,21 +1,21 @@
 import pytest
 
-from whispers.matching import ComparisonResult, GalleryMatch, GalleryResult
-from whispers.provenance import (
+from litmus.matching import ComparisonResult, GalleryMatch, GalleryResult
+from litmus.provenance import (
     AnalysisProvenance,
     DiarizationProvenance,
     SourceRecord,
     TranscriptionProvenance,
 )
-from whispers.quality import GOOD
-from whispers.reports import (
+from litmus.quality import GOOD
+from litmus.reports import (
     DISCLAIMER_HEADING,
     GallerySearch,
     build_report_sections,
     render_text,
     write_analysis_report,
 )
-from whispers.thresholds import (
+from litmus.thresholds import (
     BAND_HIGH,
     BAND_INSUFFICIENT,
     BAND_LOW,
@@ -23,8 +23,8 @@ from whispers.thresholds import (
     DISCLAIMER,
     NO_LEAD_EXPLAINED,
 )
-from whispers.transcription import Segment, TranscriptionResult
-from whispers.voiceprints import MatchDecision
+from litmus.transcription import Segment, TranscriptionResult
+from litmus.voiceprints import MatchDecision
 
 SOURCE_SHA = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
 
@@ -125,8 +125,8 @@ def test_report_includes_comparison_details():
 
 
 def test_a_comparison_reports_its_windows_and_recording_conditions():
-    from whispers.conditions import Side, compare
-    from whispers.matching import WindowDetail, WindowScore
+    from litmus.conditions import Side, compare
+    from litmus.matching import WindowDetail, WindowScore
 
     comparison = _comparison(
         detail=WindowDetail(
@@ -406,8 +406,8 @@ def test_a_searched_recording_other_than_the_transcript_is_flagged():
 
 
 def test_the_report_shows_notes_under_their_lines_unless_left_out():
-    from whispers.reports import _transcript_lines
-    from whispers.transcription import Note, Segment, TranscriptionResult
+    from litmus.reports import _transcript_lines
+    from litmus.transcription import Note, Segment, TranscriptionResult
 
     result = TranscriptionResult(
         "", "en", 1.0, 10.0, segments=[Segment(1.0, 3.0, "Meet at ten.")]

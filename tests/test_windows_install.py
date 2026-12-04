@@ -1,4 +1,4 @@
-"""WHISPERS as an installed Windows program: what Setup and the build rely on.
+"""LITMUS as an installed Windows program: what Setup and the build rely on.
 
 Setup itself is built and exercised on a Windows runner (see
 packaging/installer/test-install.ps1). These hold the parts together from
@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from whispers import winapp
-from whispers.version import __version__
+from litmus import winapp
+from litmus.version import __version__
 
 ROOT = Path(__file__).resolve().parent.parent
-ISS = (ROOT / "packaging" / "installer" / "whispers.iss").read_text(encoding="utf-8")
+ISS = (ROOT / "packaging" / "installer" / "litmus.iss").read_text(encoding="utf-8")
 TEST_SCRIPT = (ROOT / "packaging" / "installer" / "test-install.ps1").read_text(
     encoding="utf-8"
 )
@@ -44,20 +44,28 @@ def test_setup_keeps_the_identity_it_finds_an_installed_copy_by():
 
 
 def test_setup_installs_for_the_machine_in_program_files():
-    assert _setting("DefaultDirName") == r"{autopf}\WHISPERS"
+    assert _setting("DefaultDirName") == r"{autopf}\LITMUS"
     assert _setting("PrivilegesRequired") == "admin"
     assert _setting("DisableDirPage") == "yes"
     assert _setting("ArchitecturesInstallIn64BitMode") == "x64compatible"
     # A Start menu entry for every user: what Windows search finds.
-    assert r'Name: "{autoprograms}\WHISPERS"; Filename: "{app}\WHISPERS.exe"' in ISS
+    assert r'Name: "{autoprograms}\LITMUS"; Filename: "{app}\LITMUS.exe"' in ISS
 
 
 def test_an_update_clears_only_what_setup_itself_installed():
     section = ISS.split("[InstallDelete]")[1].split("[Files]")[0]
     removed = re.findall(r'Name: "([^"]+)"', section)
-    # The models are inside _internal, beside the libraries.
-    assert removed == [r"{app}\_internal", r"{app}\licenses"]
-    assert r'Source: "{#SourceDir}\_internal\whispers_assets\*"' in ISS
+    # The models are inside _internal, beside the libraries. After them,
+    # what a copy installed under the earlier name left: its program file
+    # and the two shortcuts that started it.
+    assert removed == [
+        r"{app}\_internal",
+        r"{app}\licenses",
+        r"{app}\WHISPERS.exe",
+        r"{autoprograms}\WHISPERS.lnk",
+        r"{autodesktop}\WHISPERS.lnk",
+    ]
+    assert r'Source: "{#SourceDir}\_internal\litmus_assets\*"' in ISS
     # Never a pattern: the folder could be named on the command line.
     assert "*" not in "".join(removed)
     # And nothing of a user's: that is in their own AppData, which Setup
@@ -68,10 +76,18 @@ def test_an_update_clears_only_what_setup_itself_installed():
 
 
 def test_the_program_holds_the_names_setup_looks_for():
-    assert _setting("AppMutex").split(",") == list(winapp.RUNNING_NAMES)
+    # Its own names, and the ones a copy from before the rename holds:
+    # Setup replaces that copy too, and not while it is open.
+    assert _setting("AppMutex").split(",") == list(
+        winapp.RUNNING_NAMES + winapp.EARLIER_RUNNING_NAMES
+    )
+    assert winapp.EARLIER_RUNNING_NAMES == (
+        "WHISPERS.Running",
+        "Global\\WHISPERS.Running",
+    )
     # Setup asks for the program to be closed; it does not close it itself.
     assert _setting("CloseApplications") == "no"
-    assert '"WHISPERS.Running"' in TEST_SCRIPT
+    assert '"LITMUS.Running"' in TEST_SCRIPT
 
 
 def test_the_markers_are_only_made_on_windows():
@@ -113,13 +129,13 @@ def test_the_icon_holds_every_size_windows_asks_for():
 
 
 def test_the_icon_goes_with_the_program_however_it_is_installed():
-    spec = (ROOT / "packaging" / "whispers.spec").read_text(encoding="utf-8")
-    assert 'datas.append((str(ICON), "whispers/gui"))' in spec
+    spec = (ROOT / "packaging" / "litmus.spec").read_text(encoding="utf-8")
+    assert 'datas.append((str(ICON), "litmus/gui"))' in spec
     assert "icon=str(ICON)" in spec and "version=EXE_VERSION" in spec
-    assert 'whispers = [ "gui/*.ico" ]' in (ROOT / "pyproject.toml").read_text(
+    assert 'litmus = [ "gui/*.ico" ]' in (ROOT / "pyproject.toml").read_text(
         encoding="utf-8"
     )
-    assert r"SetupIconFile=..\..\whispers\gui\whispers.ico" in ISS
+    assert r"SetupIconFile=..\..\litmus\gui\litmus.ico" in ISS
 
 
 def test_the_version_windows_shows_for_the_executable():
@@ -148,10 +164,10 @@ def test_the_version_windows_shows_for_the_executable():
     assert info.kwargs["ffi"].kwargs["filevers"] == (1, 2, 3, 0)
     (table,) = info.kwargs["kids"][0].args[0]
     strings = dict(entry.args for entry in table.args[1])
-    assert strings["ProductName"] == "WHISPERS"
+    assert strings["ProductName"] == "LITMUS"
     assert strings["FileVersion"] == "1.2.3"
     assert strings["ProductVersion"] == "1.2.3 (build 456-1)"
-    assert strings["OriginalFilename"] == "WHISPERS.exe"
+    assert strings["OriginalFilename"] == "LITMUS.exe"
     # The copyright line is the licence's own, not one written for this.
     assert strings["LegalCopyright"].startswith("Copyright")
     assert strings["LegalCopyright"] in (ROOT / "LICENSE").read_text(encoding="utf-8")
@@ -188,7 +204,7 @@ def test_the_build_asks_for_an_optional_library_without_stopping():
     raises instead of answering no."""
     import importlib
 
-    spec = (ROOT / "packaging" / "whispers.spec").read_text(encoding="utf-8")
+    spec = (ROOT / "packaging" / "litmus.spec").read_text(encoding="utf-8")
     start = spec.index("def _installed(name):")
     helper = spec[start : spec.index("# pyannote.audio (PyTorch)", start)]
     names = {"importlib": importlib}

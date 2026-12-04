@@ -2,9 +2,9 @@ import wave
 
 import numpy as np
 
-from whispers import quality
-from whispers.enrollment import WINDOW_SECONDS
-from whispers.quality import (
+from litmus import quality
+from litmus.enrollment import WINDOW_SECONDS
+from litmus.quality import (
     FAIR,
     GOOD,
     INSUFFICIENT,

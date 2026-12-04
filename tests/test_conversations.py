@@ -5,9 +5,9 @@ import zipfile
 import pytest
 from conftest import FRENCH, SPANISH, detect_test_languages, make_chats
 
-from whispers import conversations
-from whispers.passages import Passage, read_pdf
-from whispers.side_by_side import render_text, translate_pages, write_pdf
+from litmus import conversations
+from litmus.passages import Passage, read_pdf
+from litmus.side_by_side import render_text, translate_pages, write_pdf
 
 NAMES = {"es": "Spanish", "fr": "French"}
 HANS = "+15550100 Hans Brandt, owner_01 Alex Morgan (owner)"
@@ -33,7 +33,7 @@ def _triage(path):
         names=NAMES,
         detect=detect_test_languages,
         translator_for=Fake,
-        software=[("WHISPERS", "test build")],
+        software=[("LITMUS", "test build")],
     )
     found = conversations.find(pages, path)
     if found:
@@ -276,7 +276,7 @@ def test_each_conversation_is_written_on_its_own(chats_pdf, tmp_path):
 
 
 def test_writing_each_on_its_own_can_be_stopped(chats_pdf, tmp_path):
-    from whispers.transcription import CancelledError
+    from litmus.transcription import CancelledError
 
     triage = _triage(chats_pdf)
     with pytest.raises(CancelledError):

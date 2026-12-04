@@ -1,5 +1,5 @@
-from whispers.project import PROJECT_SUFFIX, load_project, save_project
-from whispers.transcription import Segment, TranscriptionResult, Word
+from litmus.project import PROJECT_SUFFIX, load_project, save_project
+from litmus.transcription import Segment, TranscriptionResult, Word
 
 
 def _result():
@@ -83,8 +83,8 @@ def test_round_trip_preserves_non_diarized(tmp_path):
 
 import json  # noqa: E402
 
-from whispers.project import load_project_record  # noqa: E402
-from whispers.speaker_names import as_lead, is_lead  # noqa: E402
+from litmus.project import load_project_record  # noqa: E402
+from litmus.speaker_names import as_lead, is_lead  # noqa: E402
 
 
 def _older_project(tmp_path, names, version=2):
@@ -135,14 +135,14 @@ def test_a_current_project_keeps_confirmation(tmp_path):
 
 
 def test_notes_are_kept_in_the_project(tmp_path):
-    from whispers.project import SCHEMA_VERSION, load_project_record, save_project
-    from whispers.transcription import Note, Segment, TranscriptionResult
+    from litmus.project import SCHEMA_VERSION, load_project_record, save_project
+    from litmus.transcription import Note, Segment, TranscriptionResult
 
     result = TranscriptionResult(
         "", "en", 1.0, 10.0, segments=[Segment(1.0, 3.0, "Meet at ten.")]
     )
     result.notes = [Note(1.0, "Which ten?", "2026-10-28T23:00:00+00:00")]
-    path = save_project(tmp_path / "case.whispers.json", result)
+    path = save_project(tmp_path / "case.litmus.json", result)
     assert SCHEMA_VERSION == 4
     loaded = load_project_record(path).result
     assert [(n.at, n.text, n.written_utc) for n in loaded.notes] == [
@@ -153,9 +153,9 @@ def test_notes_are_kept_in_the_project(tmp_path):
 def test_a_project_from_before_notes_opens_with_none(tmp_path):
     import json
 
-    from whispers.project import load_project_record
+    from litmus.project import load_project_record
 
-    path = tmp_path / "old.whispers.json"
+    path = tmp_path / "old.litmus.json"
     path.write_text(
         json.dumps({"schema_version": 3, "result": {"segments": []}}), encoding="utf-8"
     )
@@ -163,7 +163,28 @@ def test_a_project_from_before_notes_opens_with_none(tmp_path):
 
 
 def test_projects_saved_under_earlier_names_are_offered_by_the_open_dialog():
-    from whispers.project import OLD_PROJECT_SUFFIXES, PROJECT_SUFFIX
+    from litmus.project import OLD_PROJECT_SUFFIXES, PROJECT_SUFFIX
 
-    assert PROJECT_SUFFIX == ".whispers.json"
-    assert OLD_PROJECT_SUFFIXES == (".azhi.json", ".sotto.json", ".whispr.json")
+    assert PROJECT_SUFFIX == ".litmus.json"
+    assert OLD_PROJECT_SUFFIXES == (
+        ".whispers.json",
+        ".azhi.json",
+        ".sotto.json",
+        ".whispr.json",
+    )
+
+
+def test_everything_saved_as_whispers_is_still_found():
+    """The name before this one: its files are the ones on analysts' machines."""
+    from litmus import comparison_log, profiles, resources, settings, speaker_profiles
+    from litmus.project import OLD_PROJECT_SUFFIXES
+
+    assert OLD_PROJECT_SUFFIXES[0] == ".whispers.json"
+    assert speaker_profiles.OLD_SPEAKER_PROFILE_SUFFIXES[0] == ".whispers-speaker.json"
+    assert "whispers-speaker-profile" in speaker_profiles.SPEAKER_PROFILE_KINDS
+    assert profiles.OLD_PROFILE_SUFFIXES[0] == ".whispers-profile.json"
+    assert comparison_log.OLD_RECORD_SUFFIXES[0] == ".whispers-comparison.json"
+    assert settings.OLD_NAMES[0] == "whispers"
+    assert settings.OLD_WINDOWS_NAMES[0] == "WHISPERS"
+    assert resources.OLD_ENV_PREFIXES[0] == "WHISPERS_"
+    assert resources.OLD_ASSETS_DIRNAMES[0] == "whispers_assets"
