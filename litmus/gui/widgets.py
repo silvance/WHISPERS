@@ -74,8 +74,9 @@ def speaker_count_row(parent: tk.Misc, variable: tk.StringVar) -> ttk.Combobox:
     from .. import speaker_count
 
     row = ttk.Frame(parent, style=Style.CARD_INNER)
-    row.pack(anchor="w", padx=(SPACE_XL, 0), pady=(SPACE_XS, SPACE_XS))
-    ttk.Label(row, text="How many people?", style=Style.MUTED).pack(side="left")
+    row.pack(fill="x", padx=(SPACE_XL, 0), pady=(SPACE_XS, SPACE_XS))
+    asked = ttk.Label(row, text="How many people?", style=Style.MUTED)
+    asked.pack(side="left")
     combo = ttk.Combobox(
         row,
         textvariable=variable,
@@ -84,11 +85,24 @@ def speaker_count_row(parent: tk.Misc, variable: tk.StringVar) -> ttk.Combobox:
         width=22,
     )
     combo.pack(side="left", padx=(SPACE_SM, 0))
-    ttk.Label(
+    hint = ttk.Label(
         row,
         text="Knowing it keeps one voice from being split in two.",
         style=Style.META,
-    ).pack(side="left", padx=(SPACE_SM, 0))
+        justify="left",
+    )
+    hint.pack(side="left", padx=(SPACE_SM, 0))
+
+    def _fit(_event: object = None) -> None:
+        # In a window at its narrowest the hint ran a few pixels past the
+        # card and lost its end; it goes onto a second line instead.
+        room = row.winfo_width() - asked.winfo_reqwidth() - combo.winfo_reqwidth()
+        # The gaps between the three, and the label's own edges.
+        room -= 3 * SPACE_SM
+        if room > 120 and int(str(hint.cget("wraplength")) or 0) != room:
+            hint.configure(wraplength=room)
+
+    row.bind("<Configure>", _fit, add="+")
     return combo
 
 

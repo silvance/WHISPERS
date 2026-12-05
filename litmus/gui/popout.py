@@ -107,6 +107,14 @@ class Popout:
                 tk_.call(*call)
             except tk.TclError:  # pragma: no cover - cosmetic; the window stands
                 pass
+        try:
+            # Now, not when Tk next has nothing to do: until then the window
+            # still has the size and place the panel had in the page, and a
+            # window manager that shows it first places that, after which it
+            # grows to the size asked for and can hang off the screen's edge.
+            self._root.update_idletasks()
+        except tk.TclError:  # pragma: no cover - cosmetic; the window stands
+            pass
         self._out = True
         self._changed()
 
