@@ -609,3 +609,47 @@ def test_the_window_says_what_the_tool_is_for(app):
 
     shown = labels(app.root)
     assert TAGLINE in shown and "Offline audio analysis" not in shown
+
+
+def test_a_panel_sent_to_its_own_window_has_its_size_before_it_is_shown(app):
+    """The window was shown at the size the panel had in the page and grew
+    afterwards, so on a small screen it could end up hanging off the bottom."""
+    app.root.update()
+    panel = app.transcribe._panel
+    asked = panel._popout._geometry()
+    panel.toggle()
+    try:
+        # Without waiting for anything: this is what the window is shown as.
+        got = str(app.root.tk.call("wm", "geometry", str(panel.host)))
+        assert got.split("+")[0] == asked.split("+")[0]
+    finally:
+        panel.dock()
+    assert not panel.is_out
+
+
+def test_the_how_many_people_hint_wraps_where_there_is_no_room(app):
+    """In a window at its narrowest the hint ran past its card and lost its end."""
+    from litmus.gui.widgets import speaker_count_row
+
+    def hint_in(width):
+        window = tk.Toplevel(app.root)
+        window.geometry(f"{width}x160+0+0")
+        frame = tb.Frame(window)
+        frame.pack(fill="both", expand=True)
+        combo = speaker_count_row(frame, tk.StringVar())
+        app.root.update()
+        row = combo.master
+        (hint,) = [
+            child
+            for child in row.winfo_children()
+            if str(child.cget("text")).startswith("Knowing it keeps")
+        ]
+        inside = hint.winfo_x() + hint.winfo_reqwidth() <= row.winfo_width()
+        height = hint.winfo_reqheight()
+        window.destroy()
+        return inside, height
+
+    wide_inside, one_line = hint_in(1000)
+    narrow_inside, wrapped = hint_in(560)
+    assert wide_inside and narrow_inside
+    assert wrapped > one_line
